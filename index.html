@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>시장 국면 대시보드 — Market Regime Dashboard</title>
+<meta name="description" content="장기투자자를 위한 미국 시장 국면 지표 대시보드. 추세·심리·거시·밸류·경기 지표를 0~100 매수 매력도 점수로 한눈에.">
+<style>
+  :root{
+    --bg:#0b1020; --panel:#131a30; --panel2:#18213c; --line:#24304f;
+    --text:#e8ecf6; --muted:#93a0bd; --accent:#ffd166;
+    --green:#3ddc84; --lime:#a3d653; --yellow:#ffd166; --orange:#ff9f43; --red:#ff5a5a;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:radial-gradient(1200px 600px at 50% -10%,#1b2650 0%,var(--bg) 60%);
+       color:var(--text);font-family:"Pretendard","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
+       padding:24px 16px 48px}
+  .wrap{max-width:1080px;margin:0 auto}
+  header{text-align:center;margin-bottom:8px}
+  h1{font-size:clamp(24px,4.5vw,38px);letter-spacing:-.5px}
+  h1 .en{color:var(--muted);font-size:.55em;font-weight:600;letter-spacing:2px;text-transform:uppercase}
+  .sub{color:var(--muted);margin-top:6px;font-size:14px}
+  .summary{display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:center;
+           background:linear-gradient(180deg,var(--panel2),var(--panel));
+           border:1px solid var(--line);border-radius:18px;padding:18px 22px;margin:20px 0 8px}
+  .gauge{position:relative;width:190px;height:104px}
+  .gauge svg{width:100%;height:100%}
+  .gauge .num{position:absolute;left:0;right:0;bottom:0;text-align:center;
+              font-size:40px;font-weight:800;line-height:1}
+  .gauge .cap{text-align:center;color:var(--muted);font-size:11px;letter-spacing:2px;margin-top:2px}
+  .regime{font-size:clamp(20px,3.5vw,28px);font-weight:800}
+  .regime-note{color:var(--muted);font-size:13px;margin-top:6px;max-width:420px;line-height:1.55}
+  .updated{color:var(--muted);font-size:12px;text-align:right;margin:6px 2px 0}
+  h2.cat{font-size:15px;letter-spacing:1px;color:var(--accent);margin:26px 2px 10px;
+         display:flex;align-items:center;gap:10px}
+  h2.cat::after{content:"";flex:1;height:1px;background:var(--line)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}
+  .card{background:linear-gradient(180deg,var(--panel2),var(--panel));
+        border:1px solid var(--line);border-radius:14px;padding:14px 16px;
+        transition:transform .15s ease,border-color .15s ease}
+  .card:hover{transform:translateY(-2px);border-color:#3a4a78}
+  .card .top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+  .name{font-weight:700;font-size:15px}
+  .name .en{display:block;color:var(--muted);font-size:10px;letter-spacing:1.5px;font-weight:600}
+  .score{font-size:26px;font-weight:800;white-space:nowrap}
+  .score small{font-size:12px;color:var(--muted);font-weight:600}
+  .value{font-size:20px;font-weight:700;margin-top:8px;font-variant-numeric:tabular-nums}
+  .note{color:var(--muted);font-size:12.5px;margin-top:2px}
+  .bar{height:8px;background:#0d1428;border-radius:99px;margin:10px 0 4px;overflow:hidden}
+  .bar i{display:block;height:100%;border-radius:99px;transition:width .6s ease}
+  .spark{width:100%;height:44px;margin-top:6px}
+  .range{display:flex;justify-content:space-between;color:var(--muted);font-size:10.5px}
+  .nodata{color:var(--muted);font-size:14px;margin-top:10px}
+  .bonus{opacity:.85}
+  .tag{font-size:10px;color:var(--accent);border:1px solid var(--accent);
+       border-radius:99px;padding:1px 7px;vertical-align:middle}
+  footer{color:var(--muted);font-size:12px;line-height:1.7;margin-top:36px;
+         border-top:1px solid var(--line);padding-top:16px;text-align:center}
+  .err{color:var(--red);text-align:center;padding:40px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>📊 시장 국면 대시보드<br><span class="en">Market Regime Dashboard</span></h1>
+    <p class="sub">장기투자자를 위한 미국 시장 지표 모음 — 점수가 높을수록 매수 매력 구간</p>
+  </header>
+
+  <section class="summary" id="summary" aria-label="종합 점수"></section>
+  <p class="updated" id="updated"></p>
+  <main id="board"><p class="err">데이터 불러오는 중…</p></main>
+
+  <footer>
+    점수(0~100)는 각 지표를 장기 매수 매력도로 변환한 값입니다. 100에 가까울수록 공포·저평가 구간, 0에 가까울수록 탐욕·고평가 구간입니다.<br>
+    ⚠️ 정보 정리용 대시보드이며 투자 권유나 금융 자문이 아닙니다. 지표는 후행성을 가지며 실제 시장 결과와 다를 수 있습니다.
+  </footer>
+</div>
+
+<script>
+"use strict";
+const CATEGORIES = ["추세","심리","거시","밸류","경기","시장 폭","환율"];
+const CAT_ICON = {"추세":"📈","심리":"🧠","거시":"🌍","밸류":"💰","경기":"🏭","시장 폭":"🌐","환율":"💱"};
+
+function scoreColor(s){
+  if(s===null||s===undefined) return "#5a6a8f";
+  if(s>=65) return "#3ddc84";
+  if(s>=55) return "#a3d653";
+  if(s>=45) return "#ffd166";
+  if(s>=35) return "#ff9f43";
+  return "#ff5a5a";
+}
+function esc(t){return String(t).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+
+function sparkline(hist,color){
+  if(!hist||hist.length<2) return "";
+  const w=220,h=44,min=Math.min(...hist),max=Math.max(...hist),span=(max-min)||1;
+  const pts=hist.map((v,i)=>{
+    const x=(i/(hist.length-1))*w, y=h-3-((v-min)/span)*(h-8);
+    return x.toFixed(1)+","+y.toFixed(1);
+  }).join(" ");
+  const fmt=v=>Math.abs(v)>=1000?v.toLocaleString("en-US",{maximumFractionDigits:0})
+             :Math.abs(v)>=10?v.toFixed(1):v.toFixed(2);
+  return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">
+      <polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round"/>
+    </svg>
+    <div class="range"><span>저 ${fmt(min)}</span><span>최근 1년</span><span>고 ${fmt(max)}</span></div>`;
+}
+
+function gauge(score){
+  const r=80,cx=95,cy=92;
+  const arc=(from,to,color)=>{
+    const a1=Math.PI-(from/100)*Math.PI, a2=Math.PI-(to/100)*Math.PI;
+    const x1=cx+r*Math.cos(a1),y1=cy-r*Math.sin(a1),x2=cx+r*Math.cos(a2),y2=cy-r*Math.sin(a2);
+    return `<path d="M ${x1.toFixed(1)} ${y1.toFixed(1)} A ${r} ${r} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)}"
+      fill="none" stroke="${color}" stroke-width="17" stroke-linecap="round"/>`;
+  };
+  let needle="";
+  if(score!==null&&score!==undefined){
+    const a=Math.PI-(score/100)*Math.PI;
+    needle=`<line x1="${cx}" y1="${cy}" x2="${(cx+62*Math.cos(a)).toFixed(1)}" y2="${(cy-62*Math.sin(a)).toFixed(1)}"
+      stroke="#e8ecf6" stroke-width="3.5" stroke-linecap="round"/>
+      <circle cx="${cx}" cy="${cy}" r="6" fill="#e8ecf6"/>`;
+  }
+  return `<div class="gauge"><svg viewBox="0 0 190 104">
+      ${arc(0,35,"#ff5a5a")}${arc(35,45,"#ff9f43")}${arc(45,55,"#ffd166")}
+      ${arc(55,65,"#a3d653")}${arc(65,100,"#3ddc84")}${needle}
+    </svg>
+    <div class="num" style="color:${scoreColor(score)}">${score??"—"}</div>
+    <div class="cap">REGIME SCORE</div></div>`;
+}
+
+function card(ind){
+  const color=scoreColor(ind.score);
+  const head=`<div class="top">
+      <div class="name">${esc(ind.label_kr)}${ind.counted?"":' <span class="tag">보너스</span>'}
+        <span class="en">${esc(ind.label_en)}</span></div>
+      <div class="score" style="color:${color}">${ind.score??"—"}<small> /100</small></div>
+    </div>`;
+  if(ind.score===null||ind.score===undefined){
+    return `<article class="card${ind.counted?"":" bonus"}">${head}
+      <p class="nodata">데이터 없음</p><p class="note">${esc(ind.note||"")}</p></article>`;
+  }
+  return `<article class="card${ind.counted?"":" bonus"}">${head}
+    <div class="value">${esc(ind.value)}</div>
+    <div class="note">${esc(ind.note||"")}</div>
+    <div class="bar"><i style="width:${ind.score}%;background:${color}"></i></div>
+    ${sparkline(ind.history,color)}
+  </article>`;
+}
+
+async function main(){
+  const board=document.getElementById("board");
+  let data;
+  try{
+    const res=await fetch("data.json",{cache:"no-store"});
+    if(!res.ok) throw new Error(res.status);
+    data=await res.json();
+  }catch(e){
+    board.innerHTML='<p class="err">데이터를 불러오지 못했습니다. 잠시 후 새로고침해주세요.</p>';
+    return;
+  }
+  document.getElementById("summary").innerHTML=
+    gauge(data.composite)+
+    `<div><div class="regime">${esc(data.regime)}</div>
+     <p class="regime-note">종합 점수는 지표별 매수 매력도(0~100)의 평균입니다.
+     공포가 크고 밸류에이션이 쌀수록 점수가 높아집니다. 예측이 아니라 현재 국면 확인용입니다.</p></div>`;
+  document.getElementById("updated").textContent="마지막 업데이트: "+data.updated_at;
+
+  const byCat={};
+  for(const ind of data.indicators)(byCat[ind.category]??=[]).push(ind);
+  board.innerHTML=CATEGORIES.filter(c=>byCat[c]).map(c=>
+    `<h2 class="cat">${CAT_ICON[c]||""} ${esc(c)}</h2>
+     <div class="grid">${byCat[c].map(card).join("")}</div>`
+  ).join("");
+}
+main();
+</script>
+</body>
+</html>

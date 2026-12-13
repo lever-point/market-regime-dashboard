@@ -12,6 +12,9 @@ Data sources (all free, no API key):
   - Yahoo Finance chart API (prices): S&P 500, VIX, DXY, WTI, KRW, RSP/SPY
   - FRED fredgraph.csv: HY spread, 10Y-2Y, 10Y real yield, Sahm rule,
     Wilshire 5000 / GDP (Buffett indicator)
+  - Fallbacks when FRED is unreachable: BLS API unemployment rate
+    (Sahm computed directly), Yahoo ^W5000 + World Bank annual GDP
+    (Buffett proxy, labeled as such)
   - CNN Fear & Greed graphdata (needs a Referer header)
 Every source failure is non-fatal: FRED series fall back to Yahoo proxies
 where a sensible one exists, otherwise the row shows as unavailable.
@@ -150,6 +153,57 @@ def fetch_fred(series: str) -> list[tuple[str, float]]:
     return rows
 
 
+def fetch_bls_unrate() -> list[tuple[str, float]]:
+    """US unemployment rate (BLS LNS14000000, = FRED UNRATE), no key needed.
+
+    FRED's fredgraph.csv times out from some networks; BLS is the primary
+    source of the same series and is reachable from GitHub Actions too.
+    """
+    body = json.dumps({"seriesid": ["LNS14000000"],
+                       "startyear": "2022", "endyear": "2099"}).encode()
+    req = urllib.request.Request(
+        "https://api.bls.gov/publicAPI/v2/timeseries/data/", data=body,
+        headers={"User-Agent": UA, "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        data = json.loads(resp.read())
+    rows = []
+    for r in data["Results"]["series"][0]["data"]:
+        if r["period"].startswith("M") and r["period"] != "M13":
+            try:
+                rows.append((f"{r['year']}-{r['period'][1:]}",
+                             float(r["value"])))
+            except (TypeError, ValueError):
+                continue  # BLS uses "-" for not-yet-published months
+    rows.sort()
+    if len(rows) < 15:
+        raise ValueError("BLS UNRATE: not enough data")
+    return rows
+
+
+def sahm_from_unrate(rows: list[tuple[str, float]]) -> list[tuple[str, float]]:
+    """Sahm rule: 3-month avg unemployment minus its low over prior 12 months."""
+    vals = [v for _, v in rows]
+    out = []
+    for i in range(2, len(vals)):
+        avg3 = sum(vals[i - 2:i + 1]) / 3
+        prior = [sum(vals[j - 2:j + 1]) / 3
+                 for j in range(max(2, i - 12), i)]
+        if prior:
+            out.append((rows[i][0], round(avg3 - min(prior), 3)))
+    return out
+
+
+def fetch_worldbank_gdp() -> float:
+    """Latest annual US GDP in USD (World Bank, no key)."""
+    data = json.loads(_get(
+        "https://api.worldbank.org/v2/country/USA/indicator/"
+        "NY.GDP.MKTP.CD?format=json&per_page=5"))
+    for row in data[1]:
+        if row.get("value"):
+            return float(row["value"])
+    raise ValueError("World Bank GDP: no data")
+
+
 def fetch_fear_greed() -> float:
     data = json.loads(_get(
         "https://production.dataviz.cnn.io/index/fearandgreed/graphdata",
@@ -170,7 +224,9 @@ def _safe(fn, *args):
 
 
 def collect_indicators(yahoo=fetch_yahoo, fred=fetch_fred,
-                       fear_greed=fetch_fear_greed) -> list[Indicator]:
+                       fear_greed=fetch_fear_greed,
+                       bls_unrate=fetch_bls_unrate,
+                       worldbank_gdp=fetch_worldbank_gdp) -> list[Indicator]:
     """Fetch everything concurrently; each row degrades gracefully."""
     jobs = {
         "spx": lambda: yahoo("^GSPC"), "vix": lambda: yahoo("^VIX"),
@@ -182,6 +238,8 @@ def collect_indicators(yahoo=fetch_yahoo, fred=fetch_fred,
         "hy": lambda: fred("BAMLH0A0HYM2"), "curve": lambda: fred("T10Y2Y"),
         "real": lambda: fred("DFII10"), "sahm": lambda: fred("SAHMREALTIME"),
         "wilshire": lambda: fred("WILL5000PRFC"), "gdp": lambda: fred("GDP"),
+        "unrate": bls_unrate, "w5000": lambda: yahoo("^W5000"),
+        "gdp_wb": worldbank_gdp,
         "fg": fear_greed,
     }
     with concurrent.futures.ThreadPoolExecutor(max_workers=12) as pool:
@@ -280,18 +338,32 @@ def collect_indicators(yahoo=fetch_yahoo, fred=fetch_fred,
             add("real", "거시", "실질금리 10Y", "REAL YIELD 10Y", note="데이터 없음")
 
     # 밸류에이션 ------------------------------------------------------------ #
+    buffett = None
+    buffett_label = "버핏 지수"
     if d["wilshire"] and d["gdp"]:
         # WILL5000PRFC is full market cap in $millions; GDP is $billions SAAR.
         buffett = d["wilshire"][-1][1] / 1000.0 / d["gdp"][-1][1] * 100.0
-        add("buffett", "밸류", "버핏 지수", "BUFFETT IDX", f"{buffett:.0f}%",
+    elif d["w5000"] and d["gdp_wb"]:
+        # Proxy: Wilshire 5000 index level ≈ total market cap in $billions;
+        # GDP is latest annual (World Bank), so this lags intra-year growth.
+        buffett = d["w5000"][-1] * 1e9 / d["gdp_wb"] * 100.0
+        buffett_label = "버핏 지수 대용(W5000/GDP)"
+    if buffett is not None:
+        add("buffett", "밸류", buffett_label, "BUFFETT IDX", f"{buffett:.0f}%",
             piecewise(buffett, MAP_BUFFETT),
             "고평가" if buffett >= 160 else "저평가" if buffett < 100 else "보통")
     else:
         add("buffett", "밸류", "버핏 지수", "BUFFETT IDX", note="데이터 없음")
 
     # 경기 ------------------------------------------------------------------ #
+    sahm = None
     if d["sahm"]:
         sahm = d["sahm"][-1][1]
+    elif d["unrate"]:
+        series = sahm_from_unrate(d["unrate"])
+        if series:
+            sahm = series[-1][1]
+    if sahm is not None:
         add("sahm", "경기", "샘 룰(침체 신호)", "SAHM RULE", f"{sahm:.2f}",
             piecewise(sahm, MAP_SAHM),
             "침체 신호" if sahm >= 0.5 else "경계" if sahm >= 0.35 else "안정")

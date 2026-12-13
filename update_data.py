@@ -63,7 +63,10 @@ def collect_history() -> dict[str, list[float]]:
         "curve": lambda: [v for _, v in ind.fetch_fred("T10Y2Y")],
         "real": lambda: [v for _, v in ind.fetch_fred("DFII10")],
         "sahm": lambda: [v for _, v in ind.fetch_fred("SAHMREALTIME")],
+        "sahm_bls": lambda: [v for _, v in
+                             ind.sahm_from_unrate(ind.fetch_bls_unrate())],
         "wilshire": lambda: [v for _, v in ind.fetch_fred("WILL5000PRFC")],
+        "w5000": lambda: ind.fetch_yahoo("^W5000"),
         "fg": fear_greed_history,
     }
     with concurrent.futures.ThreadPoolExecutor(max_workers=12) as pool:
@@ -89,8 +92,8 @@ def collect_history() -> dict[str, list[float]]:
         "hy": downsample((d["hy"] or ratio("hyg", "lqd"))[-252:]),
         "curve": downsample((d["curve"] or diff("tnx", "fvx"))[-252:]),
         "real": downsample((d["real"] or d["tip"] or [])[-252:]),
-        "buffett": downsample((d["wilshire"] or [])[-252:]),
-        "sahm": downsample((d["sahm"] or [])[-252:]),
+        "buffett": downsample((d["wilshire"] or d["w5000"] or [])[-252:]),
+        "sahm": downsample((d["sahm"] or d["sahm_bls"] or [])[-252:]),
         "breadth": downsample(ratio("rsp", "spy")[-252:]),
         "krw": downsample((d["krw"] or [])[-252:]),
     }

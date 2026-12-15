@@ -99,14 +99,42 @@ def collect_history() -> dict[str, list[float]]:
     }
 
 
+def load_score_history() -> list[dict]:
+    """Read the accumulated daily composite history from the existing
+    data.json. The workflow commits data.json only, so the history lives
+    inside it and survives each daily overwrite."""
+    try:
+        prev = json.loads((HERE / "data.json").read_text(encoding="utf-8"))
+    except Exception:
+        return []
+    hist = prev.get("history") or []
+    return [h for h in hist
+            if isinstance(h, dict) and h.get("date")
+            and isinstance(h.get("composite"), (int, float))]
+
+
+def append_score_history(hist: list[dict], date: str,
+                         composite: float | None, regime: str) -> list[dict]:
+    if composite is None:
+        return hist
+    entry = {"date": date, "composite": round(composite, 1), "regime": regime}
+    hist = [h for h in hist if h["date"] != date] + [entry]
+    hist.sort(key=lambda h: h["date"])
+    return hist[-400:]
+
+
 def main() -> int:
     indicators = ind.collect_indicators()
     history = collect_history()
     composite = ind.composite_score(indicators)
+    now = datetime.now(KST)
     payload = {
-        "updated_at": datetime.now(KST).strftime("%Y-%m-%d %H:%M KST"),
+        "updated_at": now.strftime("%Y-%m-%d %H:%M KST"),
         "composite": round(composite, 1) if composite is not None else None,
         "regime": ind.regime_label(composite),
+        "history": append_score_history(
+            load_score_history(), now.strftime("%Y-%m-%d"),
+            composite, ind.regime_label(composite)),
         "indicators": [
             {
                 "key": i.key,

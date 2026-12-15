@@ -3,83 +3,167 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>시장 국면 대시보드 — Market Regime Dashboard</title>
-<meta name="description" content="장기투자자를 위한 미국 시장 국면 지표 대시보드. 추세·심리·거시·밸류·경기 지표를 0~100 매수 매력도 점수로 한눈에.">
+<title>지렛대 — 시장 국면 대시보드</title>
+<meta name="description" content="지렛대의 시장 국면 대시보드. 추세·심리·거시·밸류·경기 13개 지표를 0~100 매수 매력도 점수로 기록하고 검증합니다.">
 <style>
   :root{
-    --bg:#0b1020; --panel:#131a30; --panel2:#18213c; --line:#24304f;
-    --text:#e8ecf6; --muted:#93a0bd; --accent:#ffd166;
+    --bg:#0a0e1a; --panel:#111830; --panel2:#161f3d; --line:#232f52;
+    --text:#e9edf7; --muted:#94a1bf;
+    --teal:#2dd4bf; --violet:#a78bfa;
     --green:#3ddc84; --lime:#a3d653; --yellow:#ffd166; --orange:#ff9f43; --red:#ff5a5a;
   }
   *{box-sizing:border-box;margin:0;padding:0}
-  body{background:radial-gradient(1200px 600px at 50% -10%,#1b2650 0%,var(--bg) 60%);
+  body{background:
+         radial-gradient(900px 480px at 15% -10%,rgba(45,212,191,.14) 0%,transparent 60%),
+         radial-gradient(900px 480px at 85% -10%,rgba(167,139,250,.16) 0%,transparent 60%),
+         var(--bg);
        color:var(--text);font-family:"Pretendard","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
-       padding:24px 16px 48px}
+       padding:28px 16px 48px}
   .wrap{max-width:1080px;margin:0 auto}
-  header{text-align:center;margin-bottom:8px}
-  h1{font-size:clamp(24px,4.5vw,38px);letter-spacing:-.5px}
-  h1 .en{color:var(--muted);font-size:.55em;font-weight:600;letter-spacing:2px;text-transform:uppercase}
-  .sub{color:var(--muted);margin-top:6px;font-size:14px}
-  .summary{display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:center;
+
+  /* 브랜드 헤더 */
+  header.brand{display:flex;align-items:center;gap:14px;margin-bottom:6px}
+  .logo{flex:0 0 auto;width:52px;height:52px;border-radius:14px;
+        background:linear-gradient(145deg,#0d1530,#1a2450);
+        border:1px solid var(--line);display:grid;place-items:center}
+  .logo svg{width:38px;height:38px}
+  .brand-name{font-size:clamp(26px,5vw,36px);font-weight:800;letter-spacing:-.5px;line-height:1.1;
+        background:linear-gradient(90deg,var(--teal),var(--violet));
+        -webkit-background-clip:text;background-clip:text;color:transparent}
+  .brand-tag{color:var(--muted);font-size:13.5px;margin-top:3px;line-height:1.45}
+  .page-title{color:var(--muted);font-size:12px;letter-spacing:2.5px;font-weight:700;
+        text-transform:uppercase;margin:18px 2px 0}
+
+  /* 요약 */
+  .summary{display:flex;flex-wrap:wrap;gap:18px;align-items:center;justify-content:center;
            background:linear-gradient(180deg,var(--panel2),var(--panel));
-           border:1px solid var(--line);border-radius:18px;padding:18px 22px;margin:20px 0 8px}
-  .gauge{position:relative;width:190px;height:104px}
+           border:1px solid var(--line);border-radius:18px;padding:20px 22px;margin:10px 0 8px}
+  .gauge{position:relative;width:190px;height:104px;flex:0 0 auto}
   .gauge svg{width:100%;height:100%}
   .gauge .num{position:absolute;left:0;right:0;bottom:0;text-align:center;
-              font-size:40px;font-weight:800;line-height:1}
+              font-size:40px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
   .gauge .cap{text-align:center;color:var(--muted);font-size:11px;letter-spacing:2px;margin-top:2px}
+  .summary-main{flex:1 1 280px;min-width:min(280px,100%)}
+  .regime-row{display:flex;flex-wrap:wrap;align-items:baseline;gap:10px}
   .regime{font-size:clamp(20px,3.5vw,28px);font-weight:800}
-  .regime-note{color:var(--muted);font-size:13px;margin-top:6px;max-width:420px;line-height:1.55}
-  .updated{color:var(--muted);font-size:12px;text-align:right;margin:6px 2px 0}
-  h2.cat{font-size:15px;letter-spacing:1px;color:var(--accent);margin:26px 2px 10px;
+  .delta{font-size:13.5px;font-weight:700;font-variant-numeric:tabular-nums;
+         border:1px solid var(--line);border-radius:99px;padding:2px 10px;background:rgba(255,255,255,.03)}
+  .delta.up{color:var(--teal)} .delta.down{color:var(--orange)} .delta.flat{color:var(--muted)}
+  .conclusion{font-size:clamp(16px,2.6vw,19px);font-weight:700;line-height:1.5;margin-top:10px}
+  .conclusion .hl{background:linear-gradient(90deg,var(--teal),var(--violet));
+        -webkit-background-clip:text;background-clip:text;color:transparent}
+  .regime-note{color:var(--muted);font-size:13px;margin-top:8px;line-height:1.55}
+  .updated{color:var(--muted);font-size:12.5px;margin-top:12px;
+           border-top:1px dashed var(--line);padding-top:10px;font-variant-numeric:tabular-nums}
+  .updated b{color:var(--text);font-weight:700}
+
+  h2.cat{font-size:15px;letter-spacing:1px;color:var(--teal);margin:26px 2px 10px;
          display:flex;align-items:center;gap:10px}
-  h2.cat::after{content:"";flex:1;height:1px;background:var(--line)}
-  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}
+  h2.cat::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--line),transparent)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(240px,100%),1fr));gap:12px}
   .card{background:linear-gradient(180deg,var(--panel2),var(--panel));
         border:1px solid var(--line);border-radius:14px;padding:14px 16px;
         transition:transform .15s ease,border-color .15s ease}
-  .card:hover{transform:translateY(-2px);border-color:#3a4a78}
+  .card:hover{transform:translateY(-2px);border-color:#33457a}
   .card .top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
   .name{font-weight:700;font-size:15px}
   .name .en{display:block;color:var(--muted);font-size:10px;letter-spacing:1.5px;font-weight:600}
-  .score{font-size:26px;font-weight:800;white-space:nowrap}
+  .score{font-size:26px;font-weight:800;white-space:nowrap;font-variant-numeric:tabular-nums}
   .score small{font-size:12px;color:var(--muted);font-weight:600}
   .value{font-size:20px;font-weight:700;margin-top:8px;font-variant-numeric:tabular-nums}
   .note{color:var(--muted);font-size:12.5px;margin-top:2px}
-  .bar{height:8px;background:#0d1428;border-radius:99px;margin:10px 0 4px;overflow:hidden}
+  .bar{height:8px;background:#0c1329;border-radius:99px;margin:10px 0 4px;overflow:hidden}
   .bar i{display:block;height:100%;border-radius:99px;transition:width .6s ease}
   .spark{width:100%;height:44px;margin-top:6px}
   .range{display:flex;justify-content:space-between;color:var(--muted);font-size:10.5px}
   .nodata{color:var(--muted);font-size:14px;margin-top:10px}
   .bonus{opacity:.85}
-  .tag{font-size:10px;color:var(--accent);border:1px solid var(--accent);
+  .tag{font-size:10px;color:var(--violet);border:1px solid var(--violet);
        border-radius:99px;padding:1px 7px;vertical-align:middle}
   footer{color:var(--muted);font-size:12px;line-height:1.7;margin-top:36px;
          border-top:1px solid var(--line);padding-top:16px;text-align:center}
+  footer .social{margin-bottom:10px;font-size:13px}
+  footer a{color:var(--teal);text-decoration:none;font-weight:700}
+  footer a:hover{text-decoration:underline}
   .err{color:var(--red);text-align:center;padding:40px 0}
+  @media (max-width:520px){
+    body{padding:20px 12px 40px}
+    .summary{padding:16px 14px;gap:12px}
+    .logo{width:46px;height:46px}
+  }
 </style>
 </head>
 <body>
 <div class="wrap">
-  <header>
-    <h1>📊 시장 국면 대시보드<br><span class="en">Market Regime Dashboard</span></h1>
-    <p class="sub">장기투자자를 위한 미국 시장 지표 모음 — 점수가 높을수록 매수 매력 구간</p>
+  <header class="brand">
+    <div class="logo" aria-hidden="true">
+      <svg viewBox="0 0 48 48" fill="none">
+        <defs>
+          <linearGradient id="lg" x1="4" y1="8" x2="44" y2="40" gradientUnits="userSpaceOnUse">
+            <stop stop-color="#2dd4bf"/><stop offset="1" stop-color="#a78bfa"/>
+          </linearGradient>
+        </defs>
+        <!-- 지렛대 빔 (시계 바늘) -->
+        <line x1="6" y1="14" x2="42" y2="22" stroke="url(#lg)" stroke-width="3.4" stroke-linecap="round"/>
+        <circle cx="6" cy="14" r="3.6" fill="#2dd4bf"/>
+        <circle cx="42" cy="22" r="2.6" fill="#a78bfa"/>
+        <!-- 받침점 = 모래시계 -->
+        <path d="M17 26 L31 26 L24 34 Z" fill="url(#lg)" opacity=".92"/>
+        <path d="M17 42 L31 42 L24 34 Z" fill="url(#lg)" opacity=".55"/>
+      </svg>
+    </div>
+    <div>
+      <div class="brand-name">지렛대</div>
+      <p class="brand-tag">시간을 복종시킬 청년, 복리 청년 [지렛대의 원리]<br>
+      작은 힘으로 큰 걸 움직이는 법을 기록합니다.</p>
+    </div>
   </header>
 
+  <p class="page-title">Market Regime · 시장 국면 대시보드</p>
   <section class="summary" id="summary" aria-label="종합 점수"></section>
-  <p class="updated" id="updated"></p>
   <main id="board"><p class="err">데이터 불러오는 중…</p></main>
 
   <footer>
+    <p class="social">
+      <a href="https://www.instagram.com/leverage_point_/" target="_blank" rel="noopener">Instagram @leverage_point_</a>
+    </p>
     점수(0~100)는 각 지표를 장기 매수 매력도로 변환한 값입니다. 100에 가까울수록 공포·저평가 구간, 0에 가까울수록 탐욕·고평가 구간입니다.<br>
-    ⚠️ 정보 정리용 대시보드이며 투자 권유나 금융 자문이 아닙니다. 지표는 후행성을 가지며 실제 시장 결과와 다를 수 있습니다.
+    정보 정리용 대시보드이며 투자 권유나 금융 자문이 아닙니다. 지표는 후행성을 가지며 실제 시장 결과와 다를 수 있습니다.
   </footer>
 </div>
 
 <script>
 "use strict";
 const CATEGORIES = ["추세","심리","거시","밸류","경기","시장 폭","환율"];
-const CAT_ICON = {"추세":"📈","심리":"🧠","거시":"🌍","밸류":"💰","경기":"🏭","시장 폭":"🌐","환율":"💱"};
+
+/* 지표별 한 줄 결론 문구. hi=점수 높음(우호), lo=점수 낮음(부담).
+   a: "○○인데" 자리에 들어가는 절, b: "○○ 구조입니다" 자리에 들어가는 수식절 */
+const PHRASE = {
+  spx_ma:  {hi:{a:"가격은 200일선 아래에 눌려 있는데", b:"가격이 200일선 아래에 눌린"},
+            lo:{a:"가격은 200일선 위로 달아올라 있는데", b:"가격이 200일선 위로 달아오른"}},
+  rsi:     {hi:{a:"RSI는 과매도권에 있는데", b:"RSI가 과매도권인"},
+            lo:{a:"RSI는 과매수권에 있는데", b:"RSI가 과매수권인"}},
+  vix:     {hi:{a:"변동성은 공포 구간인데", b:"변동성이 공포 구간인"},
+            lo:{a:"변동성은 안일한 수준인데", b:"변동성이 안일한"}},
+  fg:      {hi:{a:"공포는 극단인데", b:"공포가 극단인"},
+            lo:{a:"탐욕이 가득한데", b:"탐욕이 가득한"}},
+  dxy:     {hi:{a:"달러는 약세인데", b:"달러 약세가 받쳐주는"},
+            lo:{a:"강달러가 발목을 잡고 있는데", b:"강달러가 발목을 잡는"}},
+  wti:     {hi:{a:"유가 부담은 낮은데", b:"유가 부담이 낮은"},
+            lo:{a:"유가 부담이 큰데", b:"유가 부담이 큰"}},
+  hy:      {hi:{a:"신용시장은 안정적인데", b:"신용시장이 안정적인"},
+            lo:{a:"신용위험이 커졌는데", b:"신용위험이 커진"}},
+  curve:   {hi:{a:"금리차는 정상인데", b:"금리차가 정상인"},
+            lo:{a:"금리차가 뒤집혀 있는데", b:"금리차가 뒤집힌"}},
+  real:    {hi:{a:"실질금리 부담은 낮은데", b:"실질금리 부담이 낮은"},
+            lo:{a:"실질금리 부담이 큰데", b:"실질금리 부담이 큰"}},
+  buffett: {hi:{a:"밸류에이션은 저렴한데", b:"밸류에이션이 저렴한"},
+            lo:{a:"밸류에이션은 비싼데", b:"밸류에이션이 발목을 잡는"}},
+  sahm:    {hi:{a:"침체 신호는 없는데", b:"침체 신호가 없는"},
+            lo:{a:"침체 신호가 켜졌는데", b:"침체 신호가 켜진"}},
+  breadth: {hi:{a:"시장 폭 신호는 우호적인데", b:"시장 폭 신호가 우호적인"},
+            lo:{a:"시장 폭 신호는 부담스러운데", b:"시장 폭 신호가 부담스러운"}},
+};
 
 function scoreColor(s){
   if(s===null||s===undefined) return "#5a6a8f";
@@ -90,6 +174,43 @@ function scoreColor(s){
   return "#ff5a5a";
 }
 function esc(t){return String(t).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function phrase(ind,side,form){
+  const p=PHRASE[ind.key];
+  if(p) return p[side][form];
+  return form==="a" ? `${ind.label_kr} 신호는 ${side==="hi"?"우호적인데":"부담스러운데"}`
+                    : `${ind.label_kr} 신호가 ${side==="hi"?"우호적인":"부담스러운"}`;
+}
+
+/* 최고·최저 점수 지표로 오늘의 한 줄 결론을 자동 생성 */
+function conclusion(indicators){
+  const scored=indicators.filter(i=>i.counted&&i.score!==null&&i.score!==undefined);
+  if(!scored.length) return "";
+  /* 동점이면 서사가 강한 지표를 우선 (공포·밸류·침체 신호 순) */
+  const PRIORITY=["fg","buffett","sahm","vix","spx_ma","dxy","hy","real","curve","rsi","wti","breadth"];
+  const tie=i=>{const p=PRIORITY.indexOf(i.key);return p<0?0:(PRIORITY.length-p)*0.01;};
+  const hi=scored.reduce((a,b)=>(b.score+tie(b))>(a.score+tie(a))?b:a);
+  const lo=scored.reduce((a,b)=>(b.score-tie(b))<(a.score-tie(a))?b:a);
+  if(hi.score>=60&&lo.score<=40)
+    return `오늘의 한 줄 — <span class="hl">${esc(phrase(hi,"hi","a"))}, ${esc(phrase(lo,"lo","b"))} 구조입니다.</span>`;
+  if(lo.score>=55)
+    return `오늘의 한 줄 — <span class="hl">대부분의 지표가 우호적인 구조입니다. 가장 강한 신호는 ${esc(hi.label_kr)}(${hi.score}점)입니다.</span>`;
+  if(hi.score<=45)
+    return `오늘의 한 줄 — <span class="hl">대부분의 지표가 부담스러운 구조입니다. 가장 약한 신호는 ${esc(lo.label_kr)}(${lo.score}점)입니다.</span>`;
+  return `오늘의 한 줄 — <span class="hl">신호가 엇갈리는 구조입니다. ${esc(phrase(hi,"hi","a"))}, ${esc(phrase(lo,"lo","b"))} 쪽도 있습니다.</span>`;
+}
+
+/* history 누적에서 전일 대비 변화량 계산. 전일 데이터가 없으면 표시하지 않음 */
+function deltaHtml(data){
+  const hist=(data.history||[]).filter(h=>h&&typeof h.composite==="number");
+  if(hist.length<2||typeof data.composite!=="number") return "";
+  const prev=hist[hist.length-2], last=hist[hist.length-1];
+  if(Math.abs(last.composite-data.composite)>0.05) return "";
+  const d=Math.round((data.composite-prev.composite)*10)/10;
+  const cls=d>0?"up":d<0?"down":"flat";
+  const sign=d>0?"+":"";
+  const arrow=d>0?"▲":d<0?"▼":"—";
+  return `<span class="delta ${cls}">전일 대비 ${arrow} ${sign}${d.toFixed(1)}</span>`;
+}
 
 function sparkline(hist,color){
   if(!hist||hist.length<2) return "";
@@ -118,8 +239,8 @@ function gauge(score){
   if(score!==null&&score!==undefined){
     const a=Math.PI-(score/100)*Math.PI;
     needle=`<line x1="${cx}" y1="${cy}" x2="${(cx+62*Math.cos(a)).toFixed(1)}" y2="${(cy-62*Math.sin(a)).toFixed(1)}"
-      stroke="#e8ecf6" stroke-width="3.5" stroke-linecap="round"/>
-      <circle cx="${cx}" cy="${cy}" r="6" fill="#e8ecf6"/>`;
+      stroke="#e9edf7" stroke-width="3.5" stroke-linecap="round"/>
+      <circle cx="${cx}" cy="${cy}" r="6" fill="#e9edf7"/>`;
   }
   return `<div class="gauge"><svg viewBox="0 0 190 104">
       ${arc(0,35,"#ff5a5a")}${arc(35,45,"#ff9f43")}${arc(45,55,"#ffd166")}
@@ -161,15 +282,18 @@ async function main(){
   }
   document.getElementById("summary").innerHTML=
     gauge(data.composite)+
-    `<div><div class="regime">${esc(data.regime)}</div>
-     <p class="regime-note">종합 점수는 지표별 매수 매력도(0~100)의 평균입니다.
-     공포가 크고 밸류에이션이 쌀수록 점수가 높아집니다. 예측이 아니라 현재 국면 확인용입니다.</p></div>`;
-  document.getElementById("updated").textContent="마지막 업데이트: "+data.updated_at;
+    `<div class="summary-main">
+       <div class="regime-row"><div class="regime">${esc(data.regime)}</div>${deltaHtml(data)}</div>
+       <p class="conclusion">${conclusion(data.indicators)}</p>
+       <p class="regime-note">종합 점수는 13개 지표 매수 매력도(0~100)의 평균입니다.
+       공포가 크고 밸류에이션이 쌀수록 점수가 높아집니다. 예측이 아니라 현재 국면 확인용입니다.</p>
+       <p class="updated">기준 시각 <b>${esc(data.updated_at)}</b> · 매일 아침 자동 갱신</p>
+     </div>`;
 
   const byCat={};
   for(const ind of data.indicators)(byCat[ind.category]??=[]).push(ind);
   board.innerHTML=CATEGORIES.filter(c=>byCat[c]).map(c=>
-    `<h2 class="cat">${CAT_ICON[c]||""} ${esc(c)}</h2>
+    `<h2 class="cat">${esc(c)}</h2>
      <div class="grid">${byCat[c].map(card).join("")}</div>`
   ).join("");
 }

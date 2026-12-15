@@ -2,6 +2,23 @@
  "updated_at": "2026-12-15 09:06 KST",
  "composite": 52.1,
  "regime": "🟡 중립 구간",
+ "history": [
+  {
+   "date": "2026-12-13",
+   "composite": 50.8,
+   "regime": "🟡 중립 구간"
+  },
+  {
+   "date": "2026-12-14",
+   "composite": 50.9,
+   "regime": "🟡 중립 구간"
+  },
+  {
+   "date": "2026-12-15",
+   "composite": 52.1,
+   "regime": "🟡 중립 구간"
+  }
+ ],
  "indicators": [
   {
    "key": "spx_ma",

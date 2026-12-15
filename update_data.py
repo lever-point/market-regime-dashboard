@@ -11,7 +11,9 @@ failure is non-fatal.
 from __future__ import annotations
 
 import concurrent.futures
+import html
 import json
+import re
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -249,6 +251,156 @@ def carry_forward_nfci(indicators: list) -> None:
                   "주간 지표라 기준일이 며칠 전입니다.")
 
 
+# --- Static fallback -------------------------------------------------------
+# Crawlers and other AIs often read the page without running JS, so
+# index.html carries a quiet static snapshot between FALLBACK markers:
+# composite, regime, one-line conclusion, journal record, indicator
+# scores. When JS runs it replaces the snapshot with live data.
+# NOTE: the daily workflow commits data.json only, so this snapshot is
+# refreshed only when index.html is pushed again. It therefore always
+# states its 기준 시각 and points readers to the page for live data.
+# Mirrors PROBABILITY_JOURNAL in index.html; keep the two in sync.
+JOURNAL = [
+    {"no": 1, "recorded": "2026-12-13", "up": 45, "flat": 35,
+     "down": 20, "verify": "2026-12-20", "result": None},
+]
+CATEGORY_GROUPS = [
+    ("추세", ["추세"]),
+    ("심리", ["심리"]),
+    ("거시", ["거시"]),
+    ("밸류 · 경기 · 폭 · 환율", ["밸류", "경기", "시장 폭", "환율"]),
+]
+SITE_URL = "https://lever-point.github.io/market-regime-dashboard/"
+
+
+def _esc(text) -> str:
+    return html.escape(str(text), quote=True)
+
+
+def _md(date_str: str) -> str:
+    parts = str(date_str).split("-")
+    return f"{int(parts[1])}/{int(parts[2])}" if len(parts) == 3 else date_str
+
+
+def fallback_conclusion(payload: dict) -> str:
+    scored = [i for i in payload["indicators"]
+              if i["counted"] and i["score"] is not None]
+    if not scored:
+        return ""
+    # Same tie-break priority as the JS conclusion (공포·밸류 first).
+    priority = ["fg", "buffett", "sahm", "vix", "spx_ma", "nfci", "dxy",
+                "hy", "real", "move", "curve", "vix_term", "rsi", "wti",
+                "breadth"]
+
+    def tie(i):
+        return (len(priority) - priority.index(i["key"])) * 0.01 \
+            if i["key"] in priority else 0
+
+    hi = max(scored, key=lambda i: i["score"] + tie(i))
+    lo = min(scored, key=lambda i: i["score"] - tie(i))
+    return (f"가장 강한 신호는 {hi['label_kr']}({hi['score']}점), "
+            f"가장 약한 신호는 {lo['label_kr']}({lo['score']}점)입니다.")
+
+
+def render_fallback(payload: dict) -> dict[str, str]:
+    """Static snapshot sections keyed by FALLBACK marker name."""
+    composite = payload["composite"]
+    regime = payload["regime"].replace("🟡 ", "").replace("🟢 ", "") \
+        .replace("🟠 ", "").replace("🔴 ", "")
+    conclusion = fallback_conclusion(payload)
+    hist = payload.get("history") or []
+    delta = ""
+    if len(hist) >= 2 and composite is not None:
+        d = round(composite - hist[-2]["composite"], 1)
+        if d:
+            delta = f" · 전일 대비 {'+' if d > 0 else ''}{d:.1f}"
+    summary = (
+        f'<div class="summary-main">'
+        f'<div class="regime-row"><div class="regime">'
+        f'종합 점수 {_esc(composite)} / 100 · {_esc(regime)}{_esc(delta)}'
+        f'</div></div>'
+        f'<p class="conclusion">오늘의 한 줄 — {_esc(conclusion)}</p>'
+        f'<p class="regime-note">예측이 아닌 국면 확인용입니다.</p>'
+        f'<p class="updated">아래 내용은 <b>{_esc(payload["updated_at"])}</b> '
+        f'기준 정적 스냅샷입니다. 최신 데이터는 이 페이지에서 확인하세요. '
+        f'종합 반영 지표 {payload["counted_total"]}개 중 '
+        f'{payload["counted_available"]}개 반영</p></div>'
+    )
+    j = JOURNAL[-1]
+    strip = (f'<span class="jlabel">확률 일지 #{j["no"]}</span>'
+             f'<span>이번 주 기록 상승 {j["up"]} · 횡보 {j["flat"]} · '
+             f'하락 {j["down"]}</span>'
+             f'<span class="jverify">{_md(j["verify"])} 검증</span>')
+    by_cat: dict[str, list] = {}
+    for i in payload["indicators"]:
+        by_cat.setdefault(i["category"], []).append(i)
+    board_parts = []
+    for label, cats in CATEGORY_GROUPS:
+        inds = [i for c in cats for i in by_cat.get(c, [])]
+        if not inds:
+            continue
+        rows = "".join(
+            f'<li>{_esc(i["label_kr"])}: {_esc(i["value"])} · '
+            f'{i["score"] if i["score"] is not None else "데이터 없음"}'
+            f'{"점" if i["score"] is not None else ""}'
+            f'{" (보너스, 종합 제외)" if not i["counted"] else ""}</li>'
+            for i in inds)
+        board_parts.append(
+            f'<h2 class="cat">{_esc(label)}</h2>'
+            f'<ul class="fallback-list">{rows}</ul>')
+    record = "".join(
+        f'<div class="record-line"><span class="rno">#{e["no"]}</span>'
+        f'<span>상승 {e["up"]} · 횡보 {e["flat"]} · 하락 {e["down"]}</span>'
+        f'<span class="rmeta">{_md(e["recorded"])} 기록 · '
+        f'{("결과 " + _esc(e["result"])) if e["result"] else _md(e["verify"]) + " 검증 예정"}'
+        f'</span></div>'
+        for e in reversed(JOURNAL))
+    scoring = (
+        f'<p>각 지표는 장기 매수 매력도 0~100점으로 변환합니다. '
+        f'종합 점수는 보너스 지표(원/달러)를 제외한 '
+        f'{payload["counted_total"]}개 지표 점수의 단순 평균입니다. '
+        f'구간 판정: 65점 이상 공격 · 55점 이상 적극 · 45점 이상 중립 · '
+        f'35점 이상 신중 · 그 아래 방어.</p>')
+    og_title = f"지렛대 — 시장 국면 {composite} {regime}"
+    og_desc = (f"{conclusion} 확률 일지 #{j['no']} 상승 {j['up']} · "
+               f"횡보 {j['flat']} · 하락 {j['down']}, "
+               f"{_md(j['verify'])} 검증. ({payload['updated_at']} 기준)")
+    og = "\n".join([
+        f'<meta property="og:title" content="{_esc(og_title)}">',
+        f'<meta property="og:description" content="{_esc(og_desc)}">',
+        '<meta property="og:type" content="website">',
+        f'<meta property="og:url" content="{SITE_URL}">',
+        '<meta name="twitter:card" content="summary">',
+        f'<meta name="twitter:title" content="{_esc(og_title)}">',
+        f'<meta name="twitter:description" content="{_esc(og_desc)}">',
+    ])
+    return {"og": og, "summary": summary, "journal-strip": strip,
+            "board": "".join(board_parts), "record-list": record,
+            "scoring-body": scoring}
+
+
+def update_index_fallback(payload: dict) -> bool:
+    """Rewrite the FALLBACK marker sections of index.html in place.
+    Returns False (non-fatal) when index.html or markers are missing."""
+    path = HERE / "index.html"
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return False
+    sections = render_fallback(payload)
+    for name, body in sections.items():
+        pattern = re.compile(
+            r"(<!-- FALLBACK:" + re.escape(name) + r" -->).*?"
+            r"(<!-- /FALLBACK:" + re.escape(name) + r" -->)",
+            re.DOTALL)
+        text, n = pattern.subn(
+            lambda m: m.group(1) + body + m.group(2), text, count=1)
+        if n == 0:
+            return False
+    path.write_text(text, encoding="utf-8")
+    return True
+
+
 def main() -> int:
     indicators = ind.collect_indicators()
     carry_forward_nfci(indicators)
@@ -301,6 +453,11 @@ def main() -> int:
     out = HERE / "data.json"
     out.write_text(json.dumps(payload, ensure_ascii=False, indent=1),
                    encoding="utf-8")
+    # Refresh the static fallback snapshot for non-JS readers. The
+    # workflow commits data.json only, so this reaches the site only
+    # when index.html is pushed; the snapshot states its 기준 시각.
+    if update_index_fallback(payload):
+        print("index.html fallback snapshot refreshed")
     have = [i.label_kr for i in indicators if i.score is not None]
     print(f"data.json written: composite={payload['composite']} "
           f"regime={payload['regime']} market_as_of={market_as_of}")

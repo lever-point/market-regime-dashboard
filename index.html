@@ -5,6 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>지렛대 — 시장 국면 대시보드</title>
 <meta name="description" content="지렛대의 시장 국면 대시보드. 추세·심리·거시·밸류·경기 16개 지표를 0~100 매수 매력도 점수로 기록하고 검증합니다.">
+<!-- FALLBACK:og --><meta property="og:title" content="지렛대 — 시장 국면 52.4 중립 구간">
+<meta property="og:description" content="가장 강한 신호는 공포탐욕지수(76점), 가장 약한 신호는 버핏 지수 대용(W5000/GDP)(19점)입니다. 확률 일지 #1 상승 45 · 횡보 35 · 하락 20, 12/20 검증. (2026-12-15 19:15 KST 기준)">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://lever-point.github.io/market-regime-dashboard/">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="지렛대 — 시장 국면 52.4 중립 구간">
+<meta name="twitter:description" content="가장 강한 신호는 공포탐욕지수(76점), 가장 약한 신호는 버핏 지수 대용(W5000/GDP)(19점)입니다. 확률 일지 #1 상승 45 · 횡보 35 · 하락 20, 12/20 검증. (2026-12-15 19:15 KST 기준)"><!-- /FALLBACK:og -->
 <style>
   :root{
     --bg:#0a0e1a; --panel:#111830; --panel2:#161f3d; --line:#232f52;
@@ -146,6 +153,10 @@
   footer a{color:var(--teal);text-decoration:none;font-weight:700}
   footer a:hover{text-decoration:underline}
   .err{color:var(--red);text-align:center;padding:40px 0}
+  /* JS 없이 읽을 때 보이는 정적 스냅샷 목록 (JS 실행 시 카드로 교체됨) */
+  .fallback-list{list-style:none;color:#c3cbdf;font-size:13.5px;line-height:1.9;
+        border:1px solid var(--line);border-radius:14px;padding:10px 18px;
+        background:linear-gradient(180deg,var(--panel2),var(--panel))}
   @media (max-width:520px){
     body{padding:20px 12px 40px}
     .summary{padding:16px 14px;gap:12px}
@@ -184,16 +195,16 @@
     <a href="#board">지표</a>
     <a href="#record">기록</a>
   </nav>
-  <section class="summary" id="summary" aria-label="종합 점수"></section>
-  <div class="journal-strip" id="journal-strip" aria-label="이번 주 확률 일지"></div>
-  <main id="board"><p class="err">데이터 불러오는 중…</p></main>
+  <section class="summary" id="summary" aria-label="종합 점수"><!-- FALLBACK:summary --><div class="summary-main"><div class="regime-row"><div class="regime">종합 점수 52.4 / 100 · 중립 구간 · 전일 대비 +1.5</div></div><p class="conclusion">오늘의 한 줄 — 가장 강한 신호는 공포탐욕지수(76점), 가장 약한 신호는 버핏 지수 대용(W5000/GDP)(19점)입니다.</p><p class="regime-note">예측이 아닌 국면 확인용입니다.</p><p class="updated">아래 내용은 <b>2026-12-15 19:15 KST</b> 기준 정적 스냅샷입니다. 최신 데이터는 이 페이지에서 확인하세요. 종합 반영 지표 15개 중 14개 반영</p></div><!-- /FALLBACK:summary --></section>
+  <div class="journal-strip" id="journal-strip" aria-label="이번 주 확률 일지"><!-- FALLBACK:journal-strip --><span class="jlabel">확률 일지 #1</span><span>이번 주 기록 상승 45 · 횡보 35 · 하락 20</span><span class="jverify">12/20 검증</span><!-- /FALLBACK:journal-strip --></div>
+  <main id="board"><!-- FALLBACK:board --><h2 class="cat">추세</h2><ul class="fallback-list"><li>S&amp;P500 200일선: -5.3% · 76점</li><li>RSI(14): 34 · 70점</li></ul><h2 class="cat">심리</h2><ul class="fallback-list"><li>VIX: 23.6 · 61점</li><li>공포탐욕지수: 24 · 76점</li><li>VIX 기간구조: +0.45 · 61점</li><li>MOVE 지수(채권 변동성): 92 · 50점</li></ul><h2 class="cat">거시</h2><ul class="fallback-list"><li>달러인덱스: 106.0 (+5.3%) · 20점</li><li>WTI 유가: 77.0 (-14.1%) · 64점</li><li>신용위험 대용(HYG/LQD): -1.2% · 59점</li><li>금리차 대용 10Y-5Y: +0.15%p · 50점</li><li>실질금리 대용(TIP 추세): -2.7% · 37점</li><li>금융여건지수 NFCI: — · 데이터 없음</li></ul><h2 class="cat">밸류 · 경기 · 폭 · 환율</h2><ul class="fallback-list"><li>버핏 지수 대용(W5000/GDP): 227% · 19점</li><li>샘 룰(침체 신호): -0.03 · 65점</li><li>시장 폭 대용(RSP/SPY): +5.4% · 28점</li><li>원/달러: 1,340 (-6.2%) · 70점 (보너스, 종합 제외)</li></ul><!-- /FALLBACK:board --></main>
   <section class="record" id="record" aria-label="확률 일지 아카이브">
     <h2>확률 일지 기록</h2>
-    <div id="record-list"></div>
+    <div id="record-list"><!-- FALLBACK:record-list --><div class="record-line"><span class="rno">#1</span><span>상승 45 · 횡보 35 · 하락 20</span><span class="rmeta">12/13 기록 · 12/20 검증 예정</span></div><!-- /FALLBACK:record-list --></div>
   </section>
   <details class="scoring" id="scoring">
     <summary>점수는 어떻게 계산되나요</summary>
-    <div class="scoring-body" id="scoring-body"></div>
+    <div class="scoring-body" id="scoring-body"><!-- FALLBACK:scoring-body --><p>각 지표는 장기 매수 매력도 0~100점으로 변환합니다. 종합 점수는 보너스 지표(원/달러)를 제외한 15개 지표 점수의 단순 평균입니다. 구간 판정: 65점 이상 공격 · 55점 이상 적극 · 45점 이상 중립 · 35점 이상 신중 · 그 아래 방어.</p><!-- /FALLBACK:scoring-body --></div>
   </details>
 
   <footer>
@@ -448,7 +459,9 @@ async function main(){
     if(!res.ok) throw new Error(res.status);
     data=await res.json();
   }catch(e){
-    board.innerHTML='<p class="err">데이터를 불러오지 못했습니다. 잠시 후 새로고침해주세요.</p>';
+    /* 최신 데이터를 못 불러오면 정적 스냅샷을 그대로 둔다 (기준 시각 표기됨) */
+    board.insertAdjacentHTML("afterbegin",
+      '<p class="err">최신 데이터를 불러오지 못해 아래 스냅샷을 표시합니다.</p>');
     return;
   }
   const countedTotal=data.counted_total??data.indicators.filter(i=>i.counted).length;

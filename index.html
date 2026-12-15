@@ -38,11 +38,21 @@
   .summary{display:flex;flex-wrap:wrap;gap:18px;align-items:center;justify-content:center;
            background:linear-gradient(180deg,var(--panel2),var(--panel));
            border:1px solid var(--line);border-radius:18px;padding:20px 22px;margin:10px 0 8px}
-  .gauge{position:relative;width:190px;height:104px;flex:0 0 auto}
-  .gauge svg{width:100%;height:100%}
-  .gauge .num{position:absolute;left:0;right:0;bottom:0;text-align:center;
-              font-size:40px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
-  .gauge .cap{text-align:center;color:var(--muted);font-size:11px;letter-spacing:2px;margin-top:2px}
+  .gauge{flex:0 1 272px;width:min(272px,100%);padding:2px 2px 0}
+  .gauge .cap{color:var(--muted);font-size:11px;font-weight:700;letter-spacing:2.5px}
+  .gauge .num-row{display:flex;align-items:baseline;gap:6px;margin-top:4px}
+  .gauge .num{font-size:64px;font-weight:800;line-height:1;letter-spacing:-2px;
+              font-variant-numeric:tabular-nums}
+  .gauge .of{color:var(--muted);font-size:15px;font-weight:700}
+  .gauge .zonebar{position:relative;display:flex;gap:3px;margin-top:16px}
+  .gauge .zone{height:10px;border-radius:99px;opacity:.38}
+  .gauge .zone.active{opacity:1;box-shadow:0 0 12px rgba(255,255,255,.14)}
+  .gauge .marker{position:absolute;top:50%;width:18px;height:18px;border-radius:50%;
+        background:#e9edf7;border:3px solid #0a0e1a;box-shadow:0 0 0 1.5px rgba(233,237,247,.75),0 2px 8px rgba(0,0,0,.5);
+        transform:translate(-50%,-50%)}
+  .gauge .zonelabels{display:flex;gap:3px;margin-top:7px}
+  .gauge .zonelabels span{text-align:center;color:var(--muted);font-size:10.5px;font-weight:600;white-space:nowrap}
+  .gauge .zonelabels span.active{color:var(--text);font-weight:800}
   .summary-main{flex:1 1 280px;min-width:min(280px,100%)}
   .regime-row{display:flex;flex-wrap:wrap;align-items:baseline;gap:10px}
   .regime{font-size:clamp(20px,3.5vw,28px);font-weight:800}
@@ -255,27 +265,35 @@ function sparkline(ind,color){
     <div class="range"><span>저 ${fmt(min)}</span><span>${esc(period)}</span><span>고 ${fmt(max)}</span></div>`;
 }
 
+/* 종합 점수: 큰 숫자 아래 구간 바. 마커는 바 위에만 있어 숫자와 겹치지 않음 */
 function gauge(score){
-  const r=80,cx=95,cy=92;
-  const arc=(from,to,color)=>{
-    const a1=Math.PI-(from/100)*Math.PI, a2=Math.PI-(to/100)*Math.PI;
-    const x1=cx+r*Math.cos(a1),y1=cy-r*Math.sin(a1),x2=cx+r*Math.cos(a2),y2=cy-r*Math.sin(a2);
-    return `<path d="M ${x1.toFixed(1)} ${y1.toFixed(1)} A ${r} ${r} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)}"
-      fill="none" stroke="${color}" stroke-width="17" stroke-linecap="round"/>`;
-  };
-  let needle="";
-  if(score!==null&&score!==undefined){
-    const a=Math.PI-(score/100)*Math.PI;
-    needle=`<line x1="${cx}" y1="${cy}" x2="${(cx+62*Math.cos(a)).toFixed(1)}" y2="${(cy-62*Math.sin(a)).toFixed(1)}"
-      stroke="#e9edf7" stroke-width="3.5" stroke-linecap="round"/>
-      <circle cx="${cx}" cy="${cy}" r="6" fill="#e9edf7"/>`;
-  }
-  return `<div class="gauge"><svg viewBox="0 0 190 104">
-      ${arc(0,35,"#ff5a5a")}${arc(35,45,"#ff9f43")}${arc(45,55,"#ffd166")}
-      ${arc(55,65,"#a3d653")}${arc(65,100,"#3ddc84")}${needle}
-    </svg>
-    <div class="num" style="color:${scoreColor(score)}">${score??"—"}</div>
-    <div class="cap">REGIME SCORE</div></div>`;
+  const zones=[
+    {to:35,label:"방어",color:"#ff5a5a"},
+    {to:45,label:"신중",color:"#ff9f43"},
+    {to:55,label:"중립",color:"#ffd166"},
+    {to:65,label:"적극",color:"#a3d653"},
+    {to:100,label:"공격",color:"#3ddc84"},
+  ];
+  const has=score!==null&&score!==undefined;
+  const clamped=has?Math.min(100,Math.max(0,score)):null;
+  let from=0;
+  const bars=zones.map(z=>{
+    const w=z.to-from; from=z.to;
+    const active=has&&clamped<z.to||(has&&z.to===100&&clamped<=100&&clamped>=65);
+    return {w,label:z.label,color:z.color,active:!!active&&(clamped>=z.to-w)};
+  });
+  const marker=has?`<div class="marker" style="left:${clamped}%"></div>`:"";
+  return `<div class="gauge">
+    <div class="cap">REGIME SCORE</div>
+    <div class="num-row"><div class="num" style="color:${scoreColor(score)}">${score??"—"}</div><div class="of">/ 100</div></div>
+    <div class="zonebar" role="img" aria-label="종합 점수 ${score??"없음"}점, 구간 바">
+      ${bars.map(b=>`<div class="zone${b.active?" active":""}" style="flex:${b.w} 0 0;background:${b.color}"></div>`).join("")}
+      ${marker}
+    </div>
+    <div class="zonelabels">
+      ${bars.map(b=>`<span class="${b.active?"active":""}" style="flex:${b.w} 0 0">${b.label}</span>`).join("")}
+    </div>
+  </div>`;
 }
 
 function card(ind){

@@ -31,8 +31,31 @@
         background:linear-gradient(90deg,var(--teal),var(--violet));
         -webkit-background-clip:text;background-clip:text;color:transparent}
   .brand-tag{color:var(--muted);font-size:13.5px;margin-top:3px;line-height:1.45}
-  .page-title{color:var(--muted);font-size:12px;letter-spacing:2.5px;font-weight:700;
-        text-transform:uppercase;margin:18px 2px 0}
+  /* 앵커 칩 */
+  nav.anchors{display:flex;gap:8px;margin:16px 2px 0}
+  nav.anchors a{color:var(--muted);text-decoration:none;font-size:12px;font-weight:700;
+        border:1px solid var(--line);border-radius:99px;padding:4px 12px;background:rgba(255,255,255,.03)}
+  nav.anchors a:hover{color:var(--teal);border-color:var(--teal)}
+  html{scroll-behavior:smooth}
+  section.summary,main#board,section.record{scroll-margin-top:16px}
+
+  /* 확률 일지 한 줄 스트립 */
+  .journal-strip{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;
+        border:1px solid var(--line);border-radius:12px;padding:10px 16px;margin:8px 0 0;
+        background:rgba(255,255,255,.02);font-size:13.5px}
+  .journal-strip .jlabel{color:var(--teal);font-weight:800;font-size:12px;letter-spacing:1px}
+  .journal-strip .jverify{color:var(--muted);font-size:12.5px;margin-left:auto}
+
+  /* 확률 일지 아카이브 */
+  section.record{margin-top:30px}
+  section.record h2{font-size:15px;letter-spacing:1px;color:var(--teal);margin:0 2px 10px;
+        display:flex;align-items:center;gap:10px}
+  section.record h2::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--line),transparent)}
+  .record-line{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline;
+        border:1px solid var(--line);border-radius:12px;padding:10px 16px;
+        background:linear-gradient(180deg,var(--panel2),var(--panel));font-size:13.5px}
+  .record-line .rno{font-weight:800}
+  .record-line .rmeta{color:var(--muted);font-size:12.5px;margin-left:auto}
 
   /* 요약 */
   .summary{display:flex;flex-wrap:wrap;gap:18px;align-items:center;justify-content:center;
@@ -77,7 +100,6 @@
   .card:hover{transform:translateY(-2px);border-color:#33457a}
   .card .top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
   .name{font-weight:700;font-size:15px}
-  .name .en{display:block;color:var(--muted);font-size:10px;letter-spacing:1.5px;font-weight:600}
   .score{font-size:26px;font-weight:800;white-space:nowrap;font-variant-numeric:tabular-nums}
   .score small{font-size:12px;color:var(--muted);font-weight:600}
   .value{font-size:20px;font-weight:700;margin-top:8px;font-variant-numeric:tabular-nums}
@@ -85,8 +107,14 @@
   .bar{height:8px;background:#0c1329;border-radius:99px;margin:10px 0 4px;overflow:hidden}
   .bar i{display:block;height:100%;border-radius:99px;transition:width .6s ease}
   .spark{width:100%;height:44px;margin-top:6px}
-  .range{display:flex;justify-content:space-between;color:var(--muted);font-size:10.5px}
-  .why{color:#c3cbdf;font-size:12.5px;line-height:1.5;margin-top:8px}
+  .range{color:var(--muted);font-size:10.5px;text-align:right}
+  details.why-wrap{margin-top:8px}
+  details.why-wrap summary{cursor:pointer;color:var(--muted);font-size:12px;font-weight:600;list-style:none}
+  details.why-wrap summary::-webkit-details-marker{display:none}
+  details.why-wrap summary::after{content:" +";color:var(--teal)}
+  details.why-wrap[open] summary::after{content:" −"}
+  details.why-wrap summary:hover{color:var(--teal)}
+  .why{color:#c3cbdf;font-size:12.5px;line-height:1.5;margin-top:6px}
   .src{color:#68738f;font-size:10.5px;line-height:1.55;margin-top:10px;
        border-top:1px dashed var(--line);padding-top:8px}
   .src .proxy{color:#8a7f5c}
@@ -151,9 +179,18 @@
     </div>
   </header>
 
-  <p class="page-title">Market Regime · 시장 국면 대시보드</p>
+  <nav class="anchors" aria-label="페이지 이동">
+    <a href="#summary">오늘</a>
+    <a href="#board">지표</a>
+    <a href="#record">기록</a>
+  </nav>
   <section class="summary" id="summary" aria-label="종합 점수"></section>
+  <div class="journal-strip" id="journal-strip" aria-label="이번 주 확률 일지"></div>
   <main id="board"><p class="err">데이터 불러오는 중…</p></main>
+  <section class="record" id="record" aria-label="확률 일지 아카이브">
+    <h2>확률 일지 기록</h2>
+    <div id="record-list"></div>
+  </section>
   <details class="scoring" id="scoring">
     <summary>점수는 어떻게 계산되나요</summary>
     <div class="scoring-body" id="scoring-body"></div>
@@ -170,7 +207,44 @@
 
 <script>
 "use strict";
-const CATEGORIES = ["추세","심리","거시","밸류","경기","시장 폭","환율"];
+/* 카테고리는 4개로 합쳐서 보여줌 (데이터의 원래 카테고리는 그대로) */
+const CATEGORY_GROUPS = [
+  {label:"추세", cats:["추세"]},
+  {label:"심리", cats:["심리"]},
+  {label:"거시", cats:["거시"]},
+  {label:"밸류 · 경기 · 폭 · 환율", cats:["밸류","경기","시장 폭","환율"]},
+];
+
+/* 확률 일지 기록. 주차가 바뀌면 여기에 한 줄 추가하면
+   상단 스트립(최신 기록)과 하단 아카이브가 함께 갱신됨.
+   result: 검증 전이면 null, 검증 후에는 "상승" / "횡보" / "하락" */
+const PROBABILITY_JOURNAL = [
+  {no:1, recorded:"2026-12-13", up:45, flat:35, down:20, verify:"2026-12-20", result:null},
+];
+
+function md(dateStr){
+  const [,m,d]=dateStr.split("-");
+  return `${Number(m)}/${Number(d)}`;
+}
+function journalStrip(){
+  const j=PROBABILITY_JOURNAL[PROBABILITY_JOURNAL.length-1];
+  if(!j) return "";
+  return `<span class="jlabel">확률 일지 #${j.no}</span>
+    <span>이번 주 기록 상승 ${j.up} · 횡보 ${j.flat} · 하락 ${j.down}</span>
+    <span class="jverify">${md(j.verify)} 검증</span>`;
+}
+function recordList(){
+  return [...PROBABILITY_JOURNAL].reverse().map(j=>{
+    const outcome=j.result
+      ? `결과 ${esc(j.result)}`
+      : `${md(j.verify)} 검증 예정`;
+    return `<div class="record-line">
+      <span class="rno">#${j.no}</span>
+      <span>상승 ${j.up} · 횡보 ${j.flat} · 하락 ${j.down}</span>
+      <span class="rmeta">${md(j.recorded)} 기록 · ${outcome}</span>
+    </div>`;
+  }).join("");
+}
 
 /* 지표별 한 줄 결론 문구. hi=점수 높음(우호), lo=점수 낮음(부담).
    a: "○○인데" 자리에 들어가는 절, b: "○○ 구조입니다" 자리에 들어가는 수식절 */
@@ -262,13 +336,11 @@ function sparkline(ind,color){
     const x=(i/(hist.length-1))*w, y=h-3-((v-min)/span)*(h-8);
     return x.toFixed(1)+","+y.toFixed(1);
   }).join(" ");
-  const fmt=v=>(Math.abs(v)>=1000?v.toLocaleString("en-US",{maximumFractionDigits:0})
-             :Math.abs(v)>=10?v.toFixed(1):v.toFixed(2))+(ind.unit||"");
   const period=ind.history_period||"";
   return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">
       <polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round"/>
     </svg>
-    <div class="range"><span>저 ${fmt(min)}</span><span>${esc(period)}</span><span>고 ${fmt(max)}</span></div>`;
+    ${period?`<div class="range">${esc(period)}</div>`:""}`;
 }
 
 /* 종합 점수: 큰 숫자 아래 구간 바. 마커는 바 위에만 있어 숫자와 겹치지 않음 */
@@ -305,11 +377,12 @@ function gauge(score){
 function card(ind){
   const color=scoreColor(ind.score);
   const head=`<div class="top">
-      <div class="name">${esc(ind.label_kr)}${ind.counted?"":' <span class="tag">보너스</span>'}
-        <span class="en">${esc(ind.label_en)}</span></div>
+      <div class="name">${esc(ind.label_kr)}${ind.counted?"":' <span class="tag">보너스</span>'}</div>
       <div class="score" style="color:${color}">${ind.score??"—"}<small> /100</small></div>
     </div>`;
-  const why=ind.why?`<p class="why">${esc(ind.why)}</p>`:"";
+  const why=ind.why
+    ? `<details class="why-wrap"><summary>왜 보나요</summary><p class="why">${esc(ind.why)}</p></details>`
+    : "";
   if(ind.score===null||ind.score===undefined){
     return `<article class="card${ind.counted?"":" bonus"}">${head}
       <p class="nodata">데이터 없음</p>${why}
@@ -366,6 +439,8 @@ function staleBadge(data){
 }
 
 async function main(){
+  document.getElementById("journal-strip").innerHTML=journalStrip();
+  document.getElementById("record-list").innerHTML=recordList();
   const board=document.getElementById("board");
   let data;
   try{
@@ -388,18 +463,19 @@ async function main(){
     `<div class="summary-main">
        <div class="regime-row"><div class="regime">${esc(data.regime)}</div>${deltaHtml(data)}${staleBadge(data)}</div>
        <p class="conclusion">${conclusion(data.indicators)}</p>
-       <p class="regime-note">종합 점수는 보너스 환율을 제외한 ${countedTotal}개 지표 매수 매력도(0~100)의 평균입니다.
-       공포가 크고 밸류에이션이 쌀수록 점수가 높아집니다. 예측이 아니라 현재 국면 확인용입니다.</p>
+       <p class="regime-note">예측이 아닌 국면 확인용입니다.</p>
        <p class="updated">${data.market_as_of?`미국 장 마감 기준일 <b>${esc(data.market_as_of)}</b> · `:""}데이터 생성 시각 <b>${esc(data.updated_at)}</b> · 매일 아침 자동 갱신<br>${reflected}</p>
      </div>`;
   document.getElementById("scoring-body").innerHTML=scoringHtml(data);
 
   const byCat={};
   for(const ind of data.indicators)(byCat[ind.category]??=[]).push(ind);
-  board.innerHTML=CATEGORIES.filter(c=>byCat[c]).map(c=>
-    `<h2 class="cat">${esc(c)}</h2>
-     <div class="grid">${byCat[c].map(card).join("")}</div>`
-  ).join("");
+  board.innerHTML=CATEGORY_GROUPS.map(g=>{
+    const inds=g.cats.flatMap(c=>byCat[c]||[]);
+    if(!inds.length) return "";
+    return `<h2 class="cat">${esc(g.label)}</h2>
+     <div class="grid">${inds.map(card).join("")}</div>`;
+  }).join("");
 }
 main();
 </script>

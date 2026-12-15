@@ -9,9 +9,12 @@ The composite is the plain average of available counted scores.
 This is a regime gauge, not a forecast and not financial advice.
 
 Data sources (all free, no API key):
-  - Yahoo Finance chart API (prices): S&P 500, VIX, DXY, WTI, KRW, RSP/SPY
+  - Yahoo Finance chart API (prices): S&P 500, VIX, VIX3M, MOVE, DXY,
+    WTI, KRW, RSP/SPY
   - FRED fredgraph.csv: HY spread, 10Y-2Y, 10Y real yield, Sahm rule,
-    Wilshire 5000 / GDP (Buffett indicator)
+    NFCI, Wilshire 5000 / GDP (Buffett indicator)
+  - Chicago Fed NFCI CSV as NFCI fallback, freshness-checked (the file
+    has been observed months stale; stale values are never shown)
   - Fallbacks when FRED is unreachable: BLS API unemployment rate
     (Sahm computed directly), Yahoo ^W5000 + World Bank annual GDP
     (Buffett proxy, labeled as such)
@@ -93,6 +96,17 @@ MAP_SAHM = [(0, 65), (0.2, 55), (0.35, 40), (0.5, 25), (0.8, 12)]
 MAP_BREADTH = [(20, 85), (40, 65), (55, 50), (70, 35), (85, 20)]  # % above 200DMA
 MAP_BREADTH_PROXY = [(-3, 75), (-1, 60), (0, 50), (1, 40), (3, 28)]  # RSP/SPY % vs 200DMA
 MAP_KRW_MA = [(-5, 70), (0, 50), (5, 30)]  # % vs 200DMA; weak won = USD assets pricey
+# NFCI: 0 = average conditions since 1971, + = tighter. Tight = fear =
+# attractive, but capped: a true funding crisis is not a buy signal by
+# itself. Loose conditions score low (complacency / leverage build-up).
+MAP_NFCI = [(-0.7, 30), (-0.4, 42), (0, 55), (0.5, 75), (1.0, 88)]
+# MOVE: bond-market implied volatility ("VIX for Treasuries"). Same
+# direction as VIX, capped below 100 for crisis levels.
+MAP_MOVE = [(60, 22), (80, 38), (95, 52), (110, 66), (130, 80), (160, 92)]
+# VIX term structure (VIX3M - VIX): negative = backwardation = stress
+# concentrated now = fear = attractive (capped); strong contango =
+# complacency = low score.
+MAP_VIX_TERM = [(-5, 88), (-2, 78), (0, 65), (1.5, 52), (3, 40), (5, 28)]
 
 
 def rsi(closes: list[float], period: int = 14) -> float | None:
@@ -175,6 +189,41 @@ def fetch_fred(series: str) -> list[tuple[str, float]]:
     if not rows:
         raise ValueError(f"FRED {series}: no data")
     return rows
+
+
+def fetch_nfci_chicago() -> list[tuple[str, float]]:
+    """NFCI weekly series straight from the Chicago Fed (the publisher).
+
+    Fallback when FRED is unreachable. Note: this file has been observed
+    stale (months behind), so callers must freshness-check the last date
+    before trusting it.
+    """
+    text = _get("https://www.chicagofed.org/-/media/publications/nfci/"
+                "nfci-data-series-csv.csv", timeout=15).decode("utf-8", "replace")
+    rows = []
+    for line in text.strip().splitlines()[1:]:
+        parts = line.split(",")
+        if len(parts) < 2:
+            continue
+        try:
+            date = datetime.strptime(parts[0].strip(), "%m/%d/%Y")
+            rows.append((date.strftime("%Y-%m-%d"), float(parts[1])))
+        except ValueError:
+            continue
+    if not rows:
+        raise ValueError("Chicago Fed NFCI: no data")
+    rows.sort()
+    return rows
+
+
+def _fresh_enough(date_str: str, max_age_days: int) -> bool:
+    """True if an observation date is recent enough to show as current."""
+    try:
+        observed = datetime.strptime(date_str[:10], "%Y-%m-%d").date()
+    except (ValueError, TypeError):
+        return False
+    today = datetime.now(KST).date()
+    return 0 <= (today - observed).days <= max_age_days
 
 
 def fetch_bls_unrate() -> list[tuple[str, float]]:
@@ -288,8 +337,17 @@ def collect_indicators(yahoo=fetch_yahoo, fred=fetch_fred,
     else:
         gdp_dated = lambda: ("", worldbank_gdp())  # noqa: E731
 
+    if fred is fetch_fred:
+        nfci_chicago = fetch_nfci_chicago
+    else:
+        def nfci_chicago():
+            raise RuntimeError("injected fetchers: no Chicago fallback")
+
     jobs = {
         "spx": lambda: yahoo_dated("^GSPC"), "vix": lambda: yahoo_dated("^VIX"),
+        "vix3m": lambda: yahoo_dated("^VIX3M"),
+        "move": lambda: yahoo_dated("^MOVE"),
+        "nfci": lambda: fred("NFCI"), "nfci_chicago": nfci_chicago,
         "dxy": lambda: yahoo_dated("DX-Y.NYB"), "wti": lambda: yahoo_dated("CL=F"),
         "krw": lambda: yahoo_dated("KRW=X"), "rsp": lambda: yahoo_dated("RSP"),
         "spy": lambda: yahoo_dated("SPY"), "hyg": lambda: yahoo_dated("HYG"),
@@ -378,6 +436,40 @@ def collect_indicators(yahoo=fetch_yahoo, fred=fetch_fred,
         add("fg", "심리", "공포탐욕지수", "FEAR+GREED", note="데이터 없음",
             why=why_fg)
 
+    why_term = ("3개월 변동성에서 1개월 변동성을 뺀 값입니다. 음수(백워데이션)면 "
+                "스트레스가 지금에 집중됐다는 뜻입니다.")
+    vix_by_date = {dt: v for dt, v in vix_rows if dt}
+    term_rows = [(dt, v - vix_by_date[dt])
+                 for dt, v in (d["vix3m"] or []) if dt in vix_by_date]
+    if term_rows:
+        term = term_rows[-1][1]
+        add("vix_term", "심리", "VIX 기간구조", "VIX TERM 3M-1M",
+            f"{term:+.2f}", piecewise(term, MAP_VIX_TERM),
+            "백워데이션(스트레스)" if term < 0 else
+            "콘탱고(안정)" if term >= 1.5 else "전환 구간",
+            source=f"{YAHOO} (^VIX3M − ^VIX)", asof=term_rows[-1][0],
+            why=why_term, unit="",
+            basis="VIX3M − VIX (같은 날짜 종가 기준)", anchors=MAP_VIX_TERM)
+    else:
+        add("vix_term", "심리", "VIX 기간구조", "VIX TERM 3M-1M",
+            note="데이터 없음", why=why_term)
+
+    why_move = ("국채 옵션에서 뽑은 채권시장 변동성입니다. VIX가 주식 공포라면 "
+                "MOVE는 금리 공포를 봅니다.")
+    move_rows = d["move"] or []
+    move = move_rows[-1][1] if move_rows else None
+    if move:
+        add("move", "심리", "MOVE 지수(채권 변동성)", "MOVE INDEX",
+            f"{move:.0f}", piecewise(move, MAP_MOVE),
+            "금리 스트레스" if move >= 110 else
+            "안정" if move < 80 else "보통",
+            source=f"{YAHOO} (^MOVE)", asof=as_of("move"), why=why_move,
+            unit="", basis="MOVE 지수 값 (ICE 산출, Yahoo 표기)",
+            anchors=MAP_MOVE)
+    else:
+        add("move", "심리", "MOVE 지수(채권 변동성)", "MOVE INDEX",
+            note="데이터 없음", why=why_move)
+
     # 거시 ------------------------------------------------------------------ #
     for key, ticker, kr, en, mapping, why in (
             ("dxy", "DX-Y.NYB", "달러인덱스", "DOLLAR IDX", MAP_DXY_MA,
@@ -465,6 +557,33 @@ def collect_indicators(yahoo=fetch_yahoo, fred=fetch_fred,
         else:
             add("real", "거시", "실질금리 10Y", "REAL YIELD 10Y",
                 note="데이터 없음", why=why_real)
+
+    why_nfci = ("신용·레버리지·자금조달 여건을 105개 지표로 합친 주간 지수입니다. "
+                "0이 평균, 양수면 긴축, 음수면 완화입니다. 금요일 기준 값이 "
+                "다음 주 수요일에 발표돼 며칠 늦습니다.")
+    nfci_rows, nfci_source = [], ""
+    if d["nfci"] and _fresh_enough(d["nfci"][-1][0], 28):
+        nfci_rows, nfci_source = d["nfci"], f"{FRED} NFCI (시카고 연은)"
+    elif d["nfci_chicago"] and _fresh_enough(d["nfci_chicago"][-1][0], 21):
+        nfci_rows = d["nfci_chicago"]
+        nfci_source = "시카고 연은 공식 CSV"
+    if nfci_rows:
+        nfci = nfci_rows[-1][1]
+        add("nfci", "거시", "금융여건지수 NFCI", "NFCI", f"{nfci:+.2f}",
+            piecewise(nfci, MAP_NFCI),
+            "긴축" if nfci > 0 else "완화" if nfci < -0.2 else "평균 수준",
+            source=nfci_source, asof=nfci_rows[-1][0], why=why_nfci,
+            unit="", basis="NFCI 값 (0=1971년 이후 평균, 단위: 표준편차)",
+            anchors=MAP_NFCI,
+            proxy="주간 지표라 기준일이 며칠 전입니다. 극단적 긴축 구간은 "
+                  "위기일 수 있어 점수 상한을 뒀습니다.")
+    else:
+        # Never show a stale NFCI as current: FRED unreachable and the
+        # Chicago Fed file has been observed months behind.
+        add("nfci", "거시", "금융여건지수 NFCI", "NFCI", note="데이터 없음",
+            why=why_nfci,
+            proxy="FRED 수집에 실패했고 시카고 연은 파일도 최신이 아니어서 "
+                  "오래된 값을 현재값처럼 보여주지 않습니다.")
 
     # 밸류에이션 ------------------------------------------------------------ #
     why_buffett = "전체 시가총액을 GDP와 비교한 값입니다. 장기 밸류에이션의 기준선입니다."

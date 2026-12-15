@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>지렛대 — 시장 국면 대시보드</title>
-<meta name="description" content="지렛대의 시장 국면 대시보드. 추세·심리·거시·밸류·경기 13개 지표를 0~100 매수 매력도 점수로 기록하고 검증합니다.">
+<meta name="description" content="지렛대의 시장 국면 대시보드. 추세·심리·거시·밸류·경기 16개 지표를 0~100 매수 매력도 점수로 기록하고 검증합니다.">
 <style>
   :root{
     --bg:#0a0e1a; --panel:#111830; --panel2:#161f3d; --line:#232f52;
@@ -199,6 +199,12 @@ const PHRASE = {
             lo:{a:"침체 신호가 켜졌는데", b:"침체 신호가 켜진"}},
   breadth: {hi:{a:"시장 폭 신호는 우호적인데", b:"시장 폭 신호가 우호적인"},
             lo:{a:"시장 폭 신호는 부담스러운데", b:"시장 폭 신호가 부담스러운"}},
+  nfci:    {hi:{a:"금융여건은 긴축인데", b:"금융여건이 긴축인"},
+            lo:{a:"금융여건은 완화적인데", b:"금융여건이 완화적인"}},
+  move:    {hi:{a:"채권 변동성은 공포 구간인데", b:"채권 변동성이 공포 구간인"},
+            lo:{a:"채권 변동성은 잠잠한데", b:"채권 변동성이 잠잠한"}},
+  vix_term:{hi:{a:"변동성 기간구조는 백워데이션인데", b:"변동성 기간구조가 백워데이션인"},
+            lo:{a:"변동성 기간구조는 안일한데", b:"변동성 기간구조가 안일한"}},
 };
 
 function scoreColor(s){
@@ -222,7 +228,7 @@ function conclusion(indicators){
   const scored=indicators.filter(i=>i.counted&&i.score!==null&&i.score!==undefined);
   if(!scored.length) return "";
   /* 동점이면 서사가 강한 지표를 우선 (공포·밸류·침체 신호 순) */
-  const PRIORITY=["fg","buffett","sahm","vix","spx_ma","dxy","hy","real","curve","rsi","wti","breadth"];
+  const PRIORITY=["fg","buffett","sahm","vix","spx_ma","nfci","dxy","hy","real","move","curve","vix_term","rsi","wti","breadth"];
   const tie=i=>{const p=PRIORITY.indexOf(i.key);return p<0?0:(PRIORITY.length-p)*0.01;};
   const hi=scored.reduce((a,b)=>(b.score+tie(b))>(a.score+tie(a))?b:a);
   const lo=scored.reduce((a,b)=>(b.score-tie(b))<(a.score-tie(a))?b:a);
@@ -307,7 +313,7 @@ function card(ind){
   if(ind.score===null||ind.score===undefined){
     return `<article class="card${ind.counted?"":" bonus"}">${head}
       <p class="nodata">데이터 없음</p>${why}
-      <p class="src">이 지표는 오늘 종합 점수에 반영되지 않았습니다.</p></article>`;
+      <p class="src">이 지표는 오늘 종합 점수에 반영되지 않았습니다.${ind.proxy?`<br><span class="proxy">${esc(ind.proxy)}</span>`:""}</p></article>`;
   }
   const srcBits=[];
   if(ind.source) srcBits.push(`출처 ${esc(ind.source)}`);

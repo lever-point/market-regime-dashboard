@@ -104,6 +104,10 @@ def collect_history() -> dict[str, dict]:
         "w5000": lambda: ind.fetch_yahoo_dated("^W5000"),
         "gdp_wb": ind.fetch_worldbank_gdp_dated,
         "fg": fear_greed_history,
+        "vix3m": lambda: ind.fetch_yahoo_dated("^VIX3M"),
+        "move": lambda: ind.fetch_yahoo_dated("^MOVE"),
+        "nfci": lambda: ind.fetch_fred("NFCI"),
+        "nfci_chicago": ind.fetch_nfci_chicago,
     }
     with concurrent.futures.ThreadPoolExecutor(max_workers=12) as pool:
         futures = {k: pool.submit(ind._safe, fn) for k, fn in jobs.items()}
@@ -133,6 +137,20 @@ def collect_history() -> dict[str, dict]:
             return [(date, v * 1e9 / gdp * 100.0) for date, v in d["w5000"]]
         return []
 
+    def nfci_series():
+        # Same freshness rule as the card: never chart a stale file as
+        # if it were the current series.
+        if d["nfci"] and ind._fresh_enough(d["nfci"][-1][0], 28):
+            return d["nfci"]
+        if d["nfci_chicago"] and ind._fresh_enough(d["nfci_chicago"][-1][0], 21):
+            return d["nfci_chicago"]
+        return []
+
+    def vix_term_series():
+        vix_by_date = {dt: v for dt, v in (d["vix"] or []) if dt}
+        return [(dt, v - vix_by_date[dt])
+                for dt, v in (d["vix3m"] or []) if dt in vix_by_date]
+
     spx = d["spx"] or []
     raw = {
         # Scored quantity per card: % distance from 200DMA where the
@@ -150,18 +168,28 @@ def collect_history() -> dict[str, dict]:
         "sahm": d["sahm"] or d["sahm_bls"] or [],
         "breadth": rolling_pct_vs_ma(ratio("rsp", "spy")),
         "krw": rolling_pct_vs_ma(d["krw"] or []),
+        "vix_term": vix_term_series(),
+        "move": d["move"] or [],
+        "nfci": nfci_series(),
     }
     out = {}
     for key, rows in raw.items():
-        # Daily series: last ~1 trading year. Sahm is monthly, so keep
-        # its full span and let the period label say so.
-        window = rows if key == "sahm" else rows[-252:]
+        # Daily series: last ~1 trading year. Sahm is monthly and NFCI
+        # weekly, so keep a longer span and let the period label say so.
+        if key == "sahm":
+            window = rows
+        elif key == "nfci":
+            window = rows[-104:]  # ~2 years of weekly readings
+        else:
+            window = rows[-252:]
         sampled = downsample_dated(window)
         period = ""
         if sampled and sampled[0][0] and sampled[-1][0]:
             period = f"{sampled[0][0]} ~ {sampled[-1][0]}"
             if key == "sahm":
                 period += " · 월간"
+            if key == "nfci":
+                period += " · 주간"
         out[key] = {
             "values": [round(v, 4) for _, v in sampled],
             "period": period,
@@ -193,8 +221,37 @@ def append_score_history(hist: list[dict], date: str,
     return hist[-400:]
 
 
+def carry_forward_nfci(indicators: list) -> None:
+    """If today's NFCI fetch failed, keep the previous published value
+    for up to 28 days (it is a weekly series with a release lag),
+    clearly labeled. Older than that, it stays unavailable."""
+    nfci = next((i for i in indicators if i.key == "nfci"), None)
+    if nfci is None or nfci.score is not None:
+        return
+    try:
+        prev = json.loads((HERE / "data.json").read_text(encoding="utf-8"))
+    except Exception:
+        return
+    old = next((i for i in prev.get("indicators", [])
+                if i.get("key") == "nfci" and i.get("score") is not None),
+               None)
+    if not old or not ind._fresh_enough(old.get("as_of", ""), 28):
+        return
+    nfci.value = old["value"]
+    nfci.score = float(old["score"])
+    nfci.note = old.get("note", "")
+    nfci.source = old.get("source", "")
+    nfci.as_of = old.get("as_of", "")
+    nfci.unit = old.get("unit", "")
+    nfci.basis = old.get("basis", "")
+    nfci.anchors = old.get("anchors")
+    nfci.proxy = ("오늘 수집에 실패해 직전 발표 값을 유지합니다. "
+                  "주간 지표라 기준일이 며칠 전입니다.")
+
+
 def main() -> int:
     indicators = ind.collect_indicators()
+    carry_forward_nfci(indicators)
     history = collect_history()
     composite = ind.composite_score(indicators)
     now = datetime.now(KST)

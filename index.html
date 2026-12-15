@@ -76,6 +76,28 @@
   .bar i{display:block;height:100%;border-radius:99px;transition:width .6s ease}
   .spark{width:100%;height:44px;margin-top:6px}
   .range{display:flex;justify-content:space-between;color:var(--muted);font-size:10.5px}
+  .why{color:#c3cbdf;font-size:12.5px;line-height:1.5;margin-top:8px}
+  .src{color:#68738f;font-size:10.5px;line-height:1.55;margin-top:10px;
+       border-top:1px dashed var(--line);padding-top:8px}
+  .src .proxy{color:#8a7f5c}
+  .stale{display:inline-block;color:#0a0e1a;background:var(--orange);font-weight:800;
+         font-size:12px;border-radius:99px;padding:2px 10px;margin-left:8px;vertical-align:middle}
+  details.scoring{background:linear-gradient(180deg,var(--panel2),var(--panel));
+        border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-top:30px}
+  details.scoring summary{cursor:pointer;font-weight:800;font-size:15.5px}
+  details.scoring summary:hover{color:var(--teal)}
+  .scoring-body{margin-top:14px;color:#c3cbdf;font-size:13px;line-height:1.65}
+  .scoring-body p{margin-bottom:10px}
+  .scoring-body table{width:100%;border-collapse:collapse;font-size:12.5px;margin:6px 0 14px}
+  .scoring-body th,.scoring-body td{border-bottom:1px solid var(--line);
+        padding:7px 8px;text-align:left;vertical-align:top}
+  .scoring-body th{color:var(--teal);font-size:11.5px;letter-spacing:.5px}
+  .scoring-body td.anchors{font-variant-numeric:tabular-nums;white-space:normal}
+  .scoring-body .basis{color:var(--muted);font-size:11.5px}
+  @media (max-width:560px){
+    .scoring-body table{font-size:11.5px}
+    .scoring-body th,.scoring-body td{padding:6px 5px}
+  }
   .nodata{color:var(--muted);font-size:14px;margin-top:10px}
   .bonus{opacity:.85}
   .tag{font-size:10px;color:var(--violet);border:1px solid var(--violet);
@@ -122,6 +144,10 @@
   <p class="page-title">Market Regime · 시장 국면 대시보드</p>
   <section class="summary" id="summary" aria-label="종합 점수"></section>
   <main id="board"><p class="err">데이터 불러오는 중…</p></main>
+  <details class="scoring" id="scoring">
+    <summary>점수는 어떻게 계산되나요</summary>
+    <div class="scoring-body" id="scoring-body"></div>
+  </details>
 
   <footer>
     <p class="social">
@@ -212,19 +238,21 @@ function deltaHtml(data){
   return `<span class="delta ${cls}">전일 대비 ${arrow} ${sign}${d.toFixed(1)}</span>`;
 }
 
-function sparkline(hist,color){
+function sparkline(ind,color){
+  const hist=ind.history;
   if(!hist||hist.length<2) return "";
   const w=220,h=44,min=Math.min(...hist),max=Math.max(...hist),span=(max-min)||1;
   const pts=hist.map((v,i)=>{
     const x=(i/(hist.length-1))*w, y=h-3-((v-min)/span)*(h-8);
     return x.toFixed(1)+","+y.toFixed(1);
   }).join(" ");
-  const fmt=v=>Math.abs(v)>=1000?v.toLocaleString("en-US",{maximumFractionDigits:0})
-             :Math.abs(v)>=10?v.toFixed(1):v.toFixed(2);
+  const fmt=v=>(Math.abs(v)>=1000?v.toLocaleString("en-US",{maximumFractionDigits:0})
+             :Math.abs(v)>=10?v.toFixed(1):v.toFixed(2))+(ind.unit||"");
+  const period=ind.history_period||"";
   return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">
       <polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round"/>
     </svg>
-    <div class="range"><span>저 ${fmt(min)}</span><span>최근 1년</span><span>고 ${fmt(max)}</span></div>`;
+    <div class="range"><span>저 ${fmt(min)}</span><span>${esc(period)}</span><span>고 ${fmt(max)}</span></div>`;
 }
 
 function gauge(score){
@@ -257,16 +285,60 @@ function card(ind){
         <span class="en">${esc(ind.label_en)}</span></div>
       <div class="score" style="color:${color}">${ind.score??"—"}<small> /100</small></div>
     </div>`;
+  const why=ind.why?`<p class="why">${esc(ind.why)}</p>`:"";
   if(ind.score===null||ind.score===undefined){
     return `<article class="card${ind.counted?"":" bonus"}">${head}
-      <p class="nodata">데이터 없음</p><p class="note">${esc(ind.note||"")}</p></article>`;
+      <p class="nodata">데이터 없음</p>${why}
+      <p class="src">이 지표는 오늘 종합 점수에 반영되지 않았습니다.</p></article>`;
   }
+  const srcBits=[];
+  if(ind.source) srcBits.push(`출처 ${esc(ind.source)}`);
+  if(ind.as_of) srcBits.push(`기준일 ${esc(ind.as_of)}`);
+  const src=srcBits.length||ind.proxy
+    ? `<p class="src">${srcBits.join(" · ")}${ind.proxy?`<br><span class="proxy">${esc(ind.proxy)}</span>`:""}</p>`
+    : "";
   return `<article class="card${ind.counted?"":" bonus"}">${head}
     <div class="value">${esc(ind.value)}</div>
     <div class="note">${esc(ind.note||"")}</div>
     <div class="bar"><i style="width:${ind.score}%;background:${color}"></i></div>
-    ${sparkline(ind.history,color)}
+    ${sparkline(ind,color)}
+    ${why}
+    ${src}
   </article>`;
+}
+
+/* 산식 공개: 데이터에 실린 실제 앵커(값→점수 구간)를 그대로 표로 보여줌 */
+function scoringHtml(data){
+  const rows=data.indicators.filter(i=>i.anchors&&i.anchors.length).map(i=>{
+    const anchors=i.anchors.map(([v,s])=>`${v}${i.unit||""} → ${s}점`).join(" · ");
+    return `<tr><td>${esc(i.label_kr)}${i.counted?"":" (보너스)"}<br>
+      <span class="basis">${esc(i.basis||"")}</span></td>
+      <td class="anchors">${esc(anchors)}</td></tr>`;
+  }).join("");
+  const total=data.counted_total??data.indicators.filter(i=>i.counted).length;
+  return `<p>각 지표는 <b>장기 매수 매력도 0~100점</b>으로 변환합니다.
+    공포가 크고 밸류에이션이 쌀수록 점수가 높고, 탐욕·고평가일수록 낮습니다.
+    아래 표의 구간 사이 값은 직선으로 보간하고, 구간 밖은 끝값으로 고정합니다.</p>
+    <p>종합 점수는 보너스 지표(원/달러)를 제외한 <b>${total}개 지표 점수의 단순 평균</b>입니다.
+    데이터가 없는 지표는 평균에서 빠지고, 그 사실은 상단에 표시합니다.
+    구간 판정: 65점 이상 공격 · 55점 이상 적극 · 45점 이상 중립 · 35점 이상 신중 · 그 아래 방어.</p>
+    <table><thead><tr><th>지표 (점수 기준값)</th><th>값 → 점수 구간</th></tr></thead>
+    <tbody>${rows}</tbody></table>
+    <p>대용 지표를 쓰는 날은 카드에 대용 사유와 함께 그날 실제로 쓴 구간이 표시됩니다.
+    산식은 예측이 아니라 국면 확인을 위한 약속이며, 바꾸면 이 표도 함께 바뀝니다.</p>`;
+}
+
+/* 생성 시각 기준 36시간 넘게 오래된 데이터면 경고 배지 */
+function staleBadge(data){
+  const stamp=data.generated_at
+    ? Date.parse(data.generated_at)
+    : Date.parse(String(data.updated_at||"").replace(" KST","+09:00").replace(" ","T"));
+  if(!Number.isFinite(stamp)) return "";
+  const hours=(Date.now()-stamp)/3600000;
+  if(hours<=36) return "";
+  const days=Math.floor(hours/24);
+  const label=days>=1?`${days}일 이상 지난 데이터`:"36시간 이상 지난 데이터";
+  return `<span class="stale">⚠ ${label}입니다</span>`;
 }
 
 async function main(){
@@ -280,15 +352,23 @@ async function main(){
     board.innerHTML='<p class="err">데이터를 불러오지 못했습니다. 잠시 후 새로고침해주세요.</p>';
     return;
   }
+  const countedTotal=data.counted_total??data.indicators.filter(i=>i.counted).length;
+  const countedHave=data.counted_available
+    ??data.indicators.filter(i=>i.counted&&i.score!==null&&i.score!==undefined).length;
+  const missing=countedTotal-countedHave;
+  const reflected=missing>0
+    ? `종합 반영 지표 ${countedTotal}개 중 <b>${countedHave}개</b> 반영 (결측 ${missing}개 제외)`
+    : `종합 반영 지표 ${countedTotal}개 전부 반영`;
   document.getElementById("summary").innerHTML=
     gauge(data.composite)+
     `<div class="summary-main">
-       <div class="regime-row"><div class="regime">${esc(data.regime)}</div>${deltaHtml(data)}</div>
+       <div class="regime-row"><div class="regime">${esc(data.regime)}</div>${deltaHtml(data)}${staleBadge(data)}</div>
        <p class="conclusion">${conclusion(data.indicators)}</p>
-       <p class="regime-note">종합 점수는 13개 지표 매수 매력도(0~100)의 평균입니다.
+       <p class="regime-note">종합 점수는 보너스 환율을 제외한 ${countedTotal}개 지표 매수 매력도(0~100)의 평균입니다.
        공포가 크고 밸류에이션이 쌀수록 점수가 높아집니다. 예측이 아니라 현재 국면 확인용입니다.</p>
-       <p class="updated">기준 시각 <b>${esc(data.updated_at)}</b> · 매일 아침 자동 갱신</p>
+       <p class="updated">${data.market_as_of?`미국 장 마감 기준일 <b>${esc(data.market_as_of)}</b> · `:""}데이터 생성 시각 <b>${esc(data.updated_at)}</b> · 매일 아침 자동 갱신<br>${reflected}</p>
      </div>`;
+  document.getElementById("scoring-body").innerHTML=scoringHtml(data);
 
   const byCat={};
   for(const ind of data.indicators)(byCat[ind.category]??=[]).push(ind);

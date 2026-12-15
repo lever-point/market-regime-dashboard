@@ -52,6 +52,14 @@ class Indicator:
     score: float | None = None   # 0-100 attractiveness, None = unavailable
     note: str = ""
     counted: bool = True   # bonus rows (KRW) are shown but not averaged
+    # Trust layer: where the number came from and how it was scored.
+    source: str = ""       # e.g. "Yahoo Finance (^GSPC)"
+    as_of: str = ""        # observation date of the underlying data
+    why: str = ""          # one line: why this indicator is watched
+    unit: str = ""         # unit of the scored quantity ("%", "%p", ...)
+    basis: str = ""        # what quantity the score anchors apply to
+    anchors: list | None = None  # [(value, score), ...] actually used
+    proxy: str = ""        # why a proxy is used, when one is
 
 
 def piecewise(x: float, points: list[tuple[float, float]]) -> float:
@@ -130,12 +138,28 @@ def _get(url: str, headers: dict | None = None, timeout: int = 15) -> bytes:
 
 
 def fetch_yahoo(ticker: str) -> list[float]:
+    return [v for _, v in fetch_yahoo_dated(ticker)]
+
+
+def fetch_yahoo_dated(ticker: str) -> list[tuple[str, float]]:
+    """Daily closes with their trading dates (exchange-local, YYYY-MM-DD)."""
     url = ("https://query1.finance.yahoo.com/v8/finance/chart/"
            + urllib.parse.quote(ticker, safe="") + "?range=2y&interval=1d")
     data = json.loads(_get(url))
     result = data["chart"]["result"][0]
     closes = result["indicators"]["quote"][0]["close"]
-    return [float(c) for c in closes if c is not None]
+    stamps = result.get("timestamp") or []
+    tz = ZoneInfo(result.get("meta", {}).get("exchangeTimezoneName")
+                  or "America/New_York")
+    rows = []
+    for i, c in enumerate(closes):
+        if c is None:
+            continue
+        date = ""
+        if i < len(stamps):
+            date = datetime.fromtimestamp(stamps[i], tz).strftime("%Y-%m-%d")
+        rows.append((date, float(c)))
+    return rows
 
 
 def fetch_fred(series: str) -> list[tuple[str, float]]:
@@ -194,22 +218,39 @@ def sahm_from_unrate(rows: list[tuple[str, float]]) -> list[tuple[str, float]]:
 
 
 def fetch_worldbank_gdp() -> float:
-    """Latest annual US GDP in USD (World Bank, no key)."""
+    return fetch_worldbank_gdp_dated()[1]
+
+
+def fetch_worldbank_gdp_dated() -> tuple[str, float]:
+    """Latest annual US GDP in USD (World Bank, no key) with its year."""
     data = json.loads(_get(
         "https://api.worldbank.org/v2/country/USA/indicator/"
         "NY.GDP.MKTP.CD?format=json&per_page=5"))
     for row in data[1]:
         if row.get("value"):
-            return float(row["value"])
+            return str(row.get("date") or ""), float(row["value"])
     raise ValueError("World Bank GDP: no data")
 
 
 def fetch_fear_greed() -> float:
+    return fetch_fear_greed_dated()[1]
+
+
+def fetch_fear_greed_dated() -> tuple[str, float]:
     data = json.loads(_get(
         "https://production.dataviz.cnn.io/index/fearandgreed/graphdata",
         headers={"Referer": "https://edition.cnn.com/markets/fear-and-greed",
                  "Origin": "https://edition.cnn.com"}))
-    return float(data["fear_and_greed"]["score"])
+    fg = data["fear_and_greed"]
+    date = ""
+    stamp = fg.get("timestamp")
+    if stamp:
+        try:
+            date = datetime.fromisoformat(
+                str(stamp).replace("Z", "+00:00")).strftime("%Y-%m-%d")
+        except ValueError:
+            date = str(stamp)[:10]
+    return date, float(fg["score"])
 
 
 # --------------------------------------------------------------------------- #
@@ -227,167 +268,291 @@ def collect_indicators(yahoo=fetch_yahoo, fred=fetch_fred,
                        fear_greed=fetch_fear_greed,
                        bls_unrate=fetch_bls_unrate,
                        worldbank_gdp=fetch_worldbank_gdp) -> list[Indicator]:
-    """Fetch everything concurrently; each row degrades gracefully."""
+    """Fetch everything concurrently; each row degrades gracefully.
+
+    The injectable fetchers keep their original signatures (closes only,
+    score only, GDP only). When the real fetchers are in use, dated
+    variants supply the observation date shown on each card; injected
+    fakes simply yield an empty as_of.
+    """
+    if yahoo is fetch_yahoo:
+        yahoo_dated = fetch_yahoo_dated
+    else:
+        yahoo_dated = lambda t: [("", c) for c in yahoo(t)]  # noqa: E731
+    if fear_greed is fetch_fear_greed:
+        fg_dated = fetch_fear_greed_dated
+    else:
+        fg_dated = lambda: ("", fear_greed())  # noqa: E731
+    if worldbank_gdp is fetch_worldbank_gdp:
+        gdp_dated = fetch_worldbank_gdp_dated
+    else:
+        gdp_dated = lambda: ("", worldbank_gdp())  # noqa: E731
+
     jobs = {
-        "spx": lambda: yahoo("^GSPC"), "vix": lambda: yahoo("^VIX"),
-        "dxy": lambda: yahoo("DX-Y.NYB"), "wti": lambda: yahoo("CL=F"),
-        "krw": lambda: yahoo("KRW=X"), "rsp": lambda: yahoo("RSP"),
-        "spy": lambda: yahoo("SPY"), "hyg": lambda: yahoo("HYG"),
-        "lqd": lambda: yahoo("LQD"), "tip": lambda: yahoo("TIP"),
-        "tnx": lambda: yahoo("^TNX"), "fvx": lambda: yahoo("^FVX"),
+        "spx": lambda: yahoo_dated("^GSPC"), "vix": lambda: yahoo_dated("^VIX"),
+        "dxy": lambda: yahoo_dated("DX-Y.NYB"), "wti": lambda: yahoo_dated("CL=F"),
+        "krw": lambda: yahoo_dated("KRW=X"), "rsp": lambda: yahoo_dated("RSP"),
+        "spy": lambda: yahoo_dated("SPY"), "hyg": lambda: yahoo_dated("HYG"),
+        "lqd": lambda: yahoo_dated("LQD"), "tip": lambda: yahoo_dated("TIP"),
+        "tnx": lambda: yahoo_dated("^TNX"), "fvx": lambda: yahoo_dated("^FVX"),
         "hy": lambda: fred("BAMLH0A0HYM2"), "curve": lambda: fred("T10Y2Y"),
         "real": lambda: fred("DFII10"), "sahm": lambda: fred("SAHMREALTIME"),
         "wilshire": lambda: fred("WILL5000PRFC"), "gdp": lambda: fred("GDP"),
-        "unrate": bls_unrate, "w5000": lambda: yahoo("^W5000"),
-        "gdp_wb": worldbank_gdp,
-        "fg": fear_greed,
+        "unrate": bls_unrate, "w5000": lambda: yahoo_dated("^W5000"),
+        "gdp_wb": gdp_dated,
+        "fg": fg_dated,
     }
     with concurrent.futures.ThreadPoolExecutor(max_workers=12) as pool:
         futures = {k: pool.submit(_safe, fn) for k, fn in jobs.items()}
         d = {k: f.result() for k, f in futures.items()}
 
+    def closes(key):
+        return [v for _, v in (d[key] or [])]
+
+    def as_of(key):
+        rows = d[key] or []
+        return rows[-1][0] if rows else ""
+
     out: list[Indicator] = []
 
-    def add(key, cat, kr, en, value="—", score=None, note="", counted=True):
-        out.append(Indicator(key, cat, kr, en, value, score, note, counted))
+    def add(key, cat, kr, en, value="—", score=None, note="", counted=True,
+            source="", asof="", why="", unit="", basis="", anchors=None,
+            proxy=""):
+        out.append(Indicator(key, cat, kr, en, value, score, note, counted,
+                             source, asof, why, unit, basis,
+                             [list(a) for a in anchors] if anchors else None,
+                             proxy))
+
+    YAHOO = "Yahoo Finance"
+    FRED = "FRED (세인트루이스 연은)"
 
     # 추세 ------------------------------------------------------------------ #
-    spx = d["spx"] or []
+    spx = closes("spx")
     dist = pct_vs_ma(spx)
+    why_spx = "장기 추세 대비 가격이 눌렸는지 달아올랐는지 봅니다."
     if dist is not None:
         add("spx_ma", "추세", "S&P500 200일선", "SPX VS 200DMA",
             f"{dist:+.1f}%", piecewise(dist, MAP_SPX_MA),
-            "200일선 위" if dist > 0 else "200일선 아래")
+            "200일선 위" if dist > 0 else "200일선 아래",
+            source=f"{YAHOO} (^GSPC)", asof=as_of("spx"), why=why_spx,
+            unit="%", basis="200일 이동평균 대비 이격도(%)",
+            anchors=MAP_SPX_MA)
     else:
-        add("spx_ma", "추세", "S&P500 200일선", "SPX VS 200DMA", note="데이터 없음")
+        add("spx_ma", "추세", "S&P500 200일선", "SPX VS 200DMA",
+            note="데이터 없음", why=why_spx)
     r = rsi(spx)
+    why_rsi = "단기 과열·과매도 정도를 봅니다. 극단일수록 되돌림 가능성이 커집니다."
     if r is not None:
-        add("rsi", "추세", "RSI(14)", "RSI 14", f"{r:.0f}", piecewise(r, MAP_RSI),
-            "과매수" if r >= 70 else "과매도" if r <= 30 else "중립")
+        add("rsi", "추세", "RSI(14)", "RSI 14", f"{r:.0f}",
+            piecewise(r, MAP_RSI),
+            "과매수" if r >= 70 else "과매도" if r <= 30 else "중립",
+            source=f"{YAHOO} (^GSPC 종가로 계산)", asof=as_of("spx"),
+            why=why_rsi, unit="", basis="RSI(14) 값 (0~100)",
+            anchors=MAP_RSI)
     else:
-        add("rsi", "추세", "RSI(14)", "RSI 14", note="데이터 없음")
+        add("rsi", "추세", "RSI(14)", "RSI 14", note="데이터 없음", why=why_rsi)
 
     # 심리 ------------------------------------------------------------------ #
-    vix = (d["vix"] or [None])[-1]
+    vix_rows = d["vix"] or []
+    vix = vix_rows[-1][1] if vix_rows else None
+    why_vix = "옵션시장이 가격에 반영한 공포의 크기입니다. 높을수록 공포 구간입니다."
     if vix:
-        add("vix", "심리", "VIX", "VIX", f"{vix:.1f}", piecewise(vix, MAP_VIX),
-            "공포" if vix >= 25 else "안정" if vix < 16 else "보통")
+        add("vix", "심리", "VIX", "VIX", f"{vix:.1f}",
+            piecewise(vix, MAP_VIX),
+            "공포" if vix >= 25 else "안정" if vix < 16 else "보통",
+            source=f"{YAHOO} (^VIX)", asof=as_of("vix"), why=why_vix,
+            unit="", basis="VIX 지수 값", anchors=MAP_VIX)
     else:
-        add("vix", "심리", "VIX", "VIX", note="데이터 없음")
-    fg = d["fg"]
+        add("vix", "심리", "VIX", "VIX", note="데이터 없음", why=why_vix)
+    fg_date, fg = d["fg"] if d["fg"] else ("", None)
+    why_fg = "시장 심리를 0(극단적 공포)~100(극단적 탐욕)으로 합친 값입니다."
     if fg is not None:
         label = ("극단적 공포" if fg < 25 else "공포" if fg < 45 else
                  "중립" if fg <= 55 else "탐욕" if fg <= 75 else "극단적 탐욕")
         add("fg", "심리", "공포탐욕지수", "FEAR+GREED", f"{fg:.0f}",
-            100.0 - fg, label)
+            100.0 - fg, label,
+            source="CNN Fear & Greed Index", asof=fg_date, why=why_fg,
+            unit="", basis="공포탐욕지수 원점수 (점수 = 100 − 원점수)",
+            anchors=[(0, 100), (100, 0)])
     else:
-        add("fg", "심리", "공포탐욕지수", "FEAR+GREED", note="데이터 없음")
+        add("fg", "심리", "공포탐욕지수", "FEAR+GREED", note="데이터 없음",
+            why=why_fg)
 
     # 거시 ------------------------------------------------------------------ #
-    for key, ticker_data, kr, en, mapping in (
-            ("dxy", d["dxy"], "달러인덱스", "DOLLAR IDX", MAP_DXY_MA),
-            ("wti", d["wti"], "WTI 유가", "WTI OIL", MAP_WTI_MA)):
-        closes = ticker_data or []
-        dist = pct_vs_ma(closes)
+    for key, ticker, kr, en, mapping, why in (
+            ("dxy", "DX-Y.NYB", "달러인덱스", "DOLLAR IDX", MAP_DXY_MA,
+             "강달러는 미국 기업 이익과 신흥국 자금 흐름에 부담입니다."),
+            ("wti", "CL=F", "WTI 유가", "WTI OIL", MAP_WTI_MA,
+             "유가 급등은 물가·금리 부담, 급락은 경기 둔화 신호일 수 있습니다.")):
+        series = closes(key)
+        dist = pct_vs_ma(series)
         if dist is not None:
-            add(key, "거시", kr, en, f"{closes[-1]:,.1f} ({dist:+.1f}%)",
-                piecewise(dist, mapping), "200일선 대비")
+            add(key, "거시", kr, en, f"{series[-1]:,.1f} ({dist:+.1f}%)",
+                piecewise(dist, mapping), "200일선 대비",
+                source=f"{YAHOO} ({ticker})", asof=as_of(key), why=why,
+                unit="%", basis="200일 이동평균 대비 이격도(%)",
+                anchors=mapping)
         else:
-            add(key, "거시", kr, en, note="데이터 없음")
+            add(key, "거시", kr, en, note="데이터 없음", why=why)
 
+    why_hy = "부실기업 채권에 요구되는 추가 금리입니다. 신용시장 스트레스를 보여줍니다."
     if d["hy"]:
         spread = d["hy"][-1][1]
         add("hy", "거시", "하이일드 스프레드", "HY SPREAD", f"{spread:.2f}%",
             piecewise(spread, MAP_HY),
-            "신용 경계" if spread >= 5 else "신용 안정" if spread < 3.5 else "보통")
+            "신용 경계" if spread >= 5 else "신용 안정" if spread < 3.5 else "보통",
+            source=f"{FRED} BAMLH0A0HYM2", asof=d["hy"][-1][0], why=why_hy,
+            unit="%", basis="하이일드 옵션조정 스프레드(%)", anchors=MAP_HY)
     else:  # FRED unreachable -> HYG/LQD credit-risk proxy
-        ratio = ratio_series(d["hyg"] or [], d["lqd"] or [])
+        ratio = ratio_series(closes("hyg"), closes("lqd"))
         dist = pct_vs_ma(ratio)
         if dist is not None:
             add("hy", "거시", "신용위험 대용(HYG/LQD)", "CREDIT HYG/LQD",
-                f"{dist:+.1f}%", piecewise(dist, MAP_HY_PROXY), "200일선 대비")
+                f"{dist:+.1f}%", piecewise(dist, MAP_HY_PROXY), "200일선 대비",
+                source=f"{YAHOO} (HYG/LQD 비율)", asof=as_of("hyg"),
+                why=why_hy, unit="%",
+                basis="HYG/LQD 비율의 200일선 대비 이격도(%)",
+                anchors=MAP_HY_PROXY,
+                proxy="FRED 스프레드를 가져오지 못해 채권 ETF 비율로 대신합니다.")
         else:
-            add("hy", "거시", "하이일드 스프레드", "HY SPREAD", note="데이터 없음")
+            add("hy", "거시", "하이일드 스프레드", "HY SPREAD",
+                note="데이터 없음", why=why_hy)
 
+    why_curve = "장기·단기 금리 차이입니다. 역전은 역사적으로 침체에 앞서 나타났습니다."
     if d["curve"]:
         curve = d["curve"][-1][1]
         add("curve", "거시", "장단기 금리차 10Y-2Y", "10Y-2Y CURVE",
             f"{curve:+.2f}%p", piecewise(curve, MAP_CURVE),
-            "역전" if curve < 0 else "정상")
+            "역전" if curve < 0 else "정상",
+            source=f"{FRED} T10Y2Y", asof=d["curve"][-1][0], why=why_curve,
+            unit="%p", basis="10년물 − 2년물 국채금리(%p)",
+            anchors=MAP_CURVE)
     else:
-        tnx, fvx = (d["tnx"] or [None])[-1], (d["fvx"] or [None])[-1]
+        tnx_rows, fvx_rows = d["tnx"] or [], d["fvx"] or []
+        tnx = tnx_rows[-1][1] if tnx_rows else None
+        fvx = fvx_rows[-1][1] if fvx_rows else None
         if tnx and fvx:
             curve = tnx - fvx
             add("curve", "거시", "금리차 대용 10Y-5Y", "10Y-5Y CURVE",
-                f"{curve:+.2f}%p", piecewise(curve, MAP_CURVE), "대용 지표")
+                f"{curve:+.2f}%p", piecewise(curve, MAP_CURVE), "대용 지표",
+                source=f"{YAHOO} (^TNX − ^FVX)", asof=as_of("tnx"),
+                why=why_curve, unit="%p",
+                basis="10년물 − 5년물 국채금리(%p)", anchors=MAP_CURVE,
+                proxy="FRED 10Y-2Y를 가져오지 못해 10Y-5Y로 대신합니다.")
         else:
             add("curve", "거시", "장단기 금리차 10Y-2Y", "10Y-2Y CURVE",
-                note="데이터 없음")
+                note="데이터 없음", why=why_curve)
 
+    why_real = "물가를 뺀 실질금리입니다. 높을수록 성장주 밸류에이션에 부담입니다."
     if d["real"]:
         real = d["real"][-1][1]
         add("real", "거시", "실질금리 10Y", "REAL YIELD 10Y", f"{real:.2f}%",
             piecewise(real, MAP_REAL_YIELD),
-            "성장주 부담" if real >= 1.8 else "완화적" if real < 0.8 else "보통")
+            "성장주 부담" if real >= 1.8 else "완화적" if real < 0.8 else "보통",
+            source=f"{FRED} DFII10", asof=d["real"][-1][0], why=why_real,
+            unit="%", basis="10년물 물가연동국채 실질금리(%)",
+            anchors=MAP_REAL_YIELD)
     else:
-        dist = pct_vs_ma(d["tip"] or [])
+        dist = pct_vs_ma(closes("tip"))
         if dist is not None:
             add("real", "거시", "실질금리 대용(TIP 추세)", "REAL YLD TIP",
-                f"{dist:+.1f}%", piecewise(dist, MAP_TIP_PROXY), "200일선 대비")
+                f"{dist:+.1f}%", piecewise(dist, MAP_TIP_PROXY), "200일선 대비",
+                source=f"{YAHOO} (TIP)", asof=as_of("tip"), why=why_real,
+                unit="%", basis="TIP 가격의 200일선 대비 이격도(%)",
+                anchors=MAP_TIP_PROXY,
+                proxy="FRED 실질금리를 가져오지 못해 물가연동채 ETF 추세로 대신합니다. "
+                      "TIP 가격이 오르면 실질금리는 내린 것입니다.")
         else:
-            add("real", "거시", "실질금리 10Y", "REAL YIELD 10Y", note="데이터 없음")
+            add("real", "거시", "실질금리 10Y", "REAL YIELD 10Y",
+                note="데이터 없음", why=why_real)
 
     # 밸류에이션 ------------------------------------------------------------ #
+    why_buffett = "전체 시가총액을 GDP와 비교한 값입니다. 장기 밸류에이션의 기준선입니다."
     buffett = None
     buffett_label = "버핏 지수"
+    buffett_source = buffett_asof = buffett_proxy = ""
     if d["wilshire"] and d["gdp"]:
         # WILL5000PRFC is full market cap in $millions; GDP is $billions SAAR.
         buffett = d["wilshire"][-1][1] / 1000.0 / d["gdp"][-1][1] * 100.0
+        buffett_source = f"{FRED} WILL5000PRFC ÷ GDP"
+        buffett_asof = d["wilshire"][-1][0]
+        buffett_proxy = (f"GDP는 분기 지표라 최신 분기({d['gdp'][-1][0]}) 값을 씁니다.")
     elif d["w5000"] and d["gdp_wb"]:
         # Proxy: Wilshire 5000 index level ≈ total market cap in $billions;
         # GDP is latest annual (World Bank), so this lags intra-year growth.
-        buffett = d["w5000"][-1] * 1e9 / d["gdp_wb"] * 100.0
+        gdp_year, gdp_value = d["gdp_wb"]
+        buffett = closes("w5000")[-1] * 1e9 / gdp_value * 100.0
         buffett_label = "버핏 지수 대용(W5000/GDP)"
+        buffett_source = f"{YAHOO} (^W5000) ÷ 세계은행 연간 GDP"
+        buffett_asof = as_of("w5000")
+        buffett_proxy = (f"GDP는 {gdp_year}년 연간 값이라 연중 성장이 반영되지 않아 "
+                         "비율이 실제보다 높게 나올 수 있습니다.")
     if buffett is not None:
         add("buffett", "밸류", buffett_label, "BUFFETT IDX", f"{buffett:.0f}%",
             piecewise(buffett, MAP_BUFFETT),
-            "고평가" if buffett >= 160 else "저평가" if buffett < 100 else "보통")
+            "고평가" if buffett >= 160 else "저평가" if buffett < 100 else "보통",
+            source=buffett_source, asof=buffett_asof, why=why_buffett,
+            unit="%", basis="시가총액 ÷ GDP (%)", anchors=MAP_BUFFETT,
+            proxy=buffett_proxy)
     else:
-        add("buffett", "밸류", "버핏 지수", "BUFFETT IDX", note="데이터 없음")
+        add("buffett", "밸류", "버핏 지수", "BUFFETT IDX", note="데이터 없음",
+            why=why_buffett)
 
     # 경기 ------------------------------------------------------------------ #
+    why_sahm = "실업률 상승 속도로 침체 시작을 감지하는 월간 지표입니다. 발표가 한 달가량 늦습니다."
     sahm = None
+    sahm_source = sahm_asof = ""
     if d["sahm"]:
         sahm = d["sahm"][-1][1]
+        sahm_source = f"{FRED} SAHMREALTIME"
+        sahm_asof = d["sahm"][-1][0]
     elif d["unrate"]:
         series = sahm_from_unrate(d["unrate"])
         if series:
             sahm = series[-1][1]
+            sahm_source = "미국 노동통계국(BLS) 실업률로 직접 계산"
+            sahm_asof = series[-1][0]
     if sahm is not None:
         add("sahm", "경기", "샘 룰(침체 신호)", "SAHM RULE", f"{sahm:.2f}",
             piecewise(sahm, MAP_SAHM),
-            "침체 신호" if sahm >= 0.5 else "경계" if sahm >= 0.35 else "안정")
+            "침체 신호" if sahm >= 0.5 else "경계" if sahm >= 0.35 else "안정",
+            source=sahm_source, asof=sahm_asof, why=why_sahm,
+            unit="%p", basis="실업률 3개월 평균 − 직전 12개월 최저(%p)",
+            anchors=MAP_SAHM)
     else:
-        add("sahm", "경기", "샘 룰(침체 신호)", "SAHM RULE", note="데이터 없음")
+        add("sahm", "경기", "샘 룰(침체 신호)", "SAHM RULE", note="데이터 없음",
+            why=why_sahm)
 
     # 시장 폭 --------------------------------------------------------------- #
-    ratio = ratio_series(d["rsp"] or [], d["spy"] or [])
+    why_breadth = "상승이 소수 대형주에만 몰렸는지, 넓게 퍼졌는지 봅니다."
+    ratio = ratio_series(closes("rsp"), closes("spy"))
     dist = pct_vs_ma(ratio)
     if dist is not None:
         add("breadth", "시장 폭", "시장 폭 대용(RSP/SPY)", "BREADTH RSP/SPY",
             f"{dist:+.1f}%", piecewise(dist, MAP_BREADTH_PROXY),
-            "확산(건강)" if dist > 0 else "소수 주도")
+            "확산(건강)" if dist > 0 else "소수 주도",
+            source=f"{YAHOO} (RSP/SPY 비율)", asof=as_of("rsp"),
+            why=why_breadth, unit="%",
+            basis="동일가중/시가총액가중 S&P500 비율의 200일선 대비 이격도(%)",
+            anchors=MAP_BREADTH_PROXY,
+            proxy="종목 단위 시장 폭 데이터가 없어 동일가중 지수 비율로 대신합니다.")
     else:
-        add("breadth", "시장 폭", "시장 폭", "BREADTH", note="데이터 없음")
+        add("breadth", "시장 폭", "시장 폭", "BREADTH", note="데이터 없음",
+            why=why_breadth)
 
     # 보너스: 원/달러 (종합 점수 제외 — 달러와 중복) ------------------------- #
-    krw = d["krw"] or []
+    why_krw = "원화 약세면 달러 자산이 비싸게 느껴집니다. 달러인덱스와 겹쳐 종합 점수에서는 뺍니다."
+    krw = closes("krw")
     dist = pct_vs_ma(krw)
     if dist is not None:
         add("krw", "환율", "원/달러", "USD/KRW", f"{krw[-1]:,.0f} ({dist:+.1f}%)",
-            piecewise(dist, MAP_KRW_MA), "종합 제외", counted=False)
+            piecewise(dist, MAP_KRW_MA), "종합 제외", counted=False,
+            source=f"{YAHOO} (KRW=X)", asof=as_of("krw"), why=why_krw,
+            unit="%", basis="200일 이동평균 대비 이격도(%)",
+            anchors=MAP_KRW_MA)
     else:
-        add("krw", "환율", "원/달러", "USD/KRW", note="데이터 없음", counted=False)
+        add("krw", "환율", "원/달러", "USD/KRW", note="데이터 없음",
+            counted=False, why=why_krw)
 
     return out
 

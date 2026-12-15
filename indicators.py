@@ -63,6 +63,11 @@ class Indicator:
     basis: str = ""        # what quantity the score anchors apply to
     anchors: list | None = None  # [(value, score), ...] actually used
     proxy: str = ""        # why a proxy is used, when one is
+    status: str = "live"   # live | carried (직전 값 반영) | missing (결측 제외)
+    # 원/달러 전용: 한국 투자자 체감 해석 (종합 점수에는 미반영)
+    fx_change_pct: float | None = None   # 전일 대비 변동률(%)
+    fx_dist_pct: float | None = None     # 200일선 대비 이격도(%)
+    fx_reading: str = ""                 # 원화 기준 체감 한 줄
 
 
 def piecewise(x: float, points: list[tuple[float, float]]) -> float:
@@ -96,6 +101,24 @@ MAP_SAHM = [(0, 65), (0.2, 55), (0.35, 40), (0.5, 25), (0.8, 12)]
 MAP_BREADTH = [(20, 85), (40, 65), (55, 50), (70, 35), (85, 20)]  # % above 200DMA
 MAP_BREADTH_PROXY = [(-3, 75), (-1, 60), (0, 50), (1, 40), (3, 28)]  # RSP/SPY % vs 200DMA
 MAP_KRW_MA = [(-5, 70), (0, 50), (5, 30)]  # % vs 200DMA; weak won = USD assets pricey
+# 원/달러 체감 해석 규칙: 200일선 대비 이격도(%) 구간 -> 한 줄 해석.
+# 환율이 내리면(원화 강세) 같은 달러 자산을 원화로 싸게 사는 상태,
+# 오르면(원화 약세) 달러 매수 부담이 커진 상태로 설명한다. 상태 설명만 하고
+# 권유 표현은 쓰지 않는다.
+FX_READING_RULES = [
+    (-3.0, "환율이 평균보다 낮아 달러 자산 진입 부담이 완화된 상태입니다."),
+    (0.0, "환율이 평균보다 조금 낮아 달러 자산 진입 부담이 다소 완화된 상태입니다."),
+    (3.0, "환율이 평균보다 조금 높아 달러 매수 부담이 다소 커진 상태입니다."),
+    (float("inf"), "환율이 평균보다 높아 달러 매수 부담이 커진 상태입니다."),
+]
+
+
+def fx_reading(dist_pct: float) -> str:
+    """원화 기준 체감 해석 한 줄 (FX_READING_RULES 상수 기반)."""
+    for limit, text in FX_READING_RULES:
+        if dist_pct <= limit:
+            return text
+    return FX_READING_RULES[-1][1]
 # NFCI: 0 = average conditions since 1971, + = tighter. Tight = fear =
 # attractive, but capped: a true funding crisis is not a buy signal by
 # itself. Loose conditions score low (complacency / leverage build-up).
@@ -375,11 +398,15 @@ def collect_indicators(yahoo=fetch_yahoo, fred=fetch_fred,
 
     def add(key, cat, kr, en, value="—", score=None, note="", counted=True,
             source="", asof="", why="", unit="", basis="", anchors=None,
-            proxy=""):
+            proxy="", fx_change_pct=None, fx_dist_pct=None, fx_text=""):
         out.append(Indicator(key, cat, kr, en, value, score, note, counted,
                              source, asof, why, unit, basis,
                              [list(a) for a in anchors] if anchors else None,
-                             proxy))
+                             proxy,
+                             status="live" if score is not None else "missing",
+                             fx_change_pct=fx_change_pct,
+                             fx_dist_pct=fx_dist_pct,
+                             fx_reading=fx_text))
 
     YAHOO = "Yahoo Finance"
     FRED = "FRED (세인트루이스 연은)"
@@ -660,15 +687,24 @@ def collect_indicators(yahoo=fetch_yahoo, fred=fetch_fred,
             why=why_breadth)
 
     # 보너스: 원/달러 (종합 점수 제외 — 달러와 중복) ------------------------- #
-    why_krw = "원화 약세면 달러 자산이 비싸게 느껴집니다. 달러인덱스와 겹쳐 종합 점수에서는 뺍니다."
+    why_krw = ("원화 약세면 달러 자산이 비싸게 느껴집니다. 달러인덱스와 겹쳐 "
+               "종합 점수에는 반영하지 않고 체감 참고용으로만 보여줍니다.")
     krw = closes("krw")
     dist = pct_vs_ma(krw)
     if dist is not None:
-        add("krw", "환율", "원/달러", "USD/KRW", f"{krw[-1]:,.0f} ({dist:+.1f}%)",
-            piecewise(dist, MAP_KRW_MA), "종합 제외", counted=False,
+        change_pct = ((krw[-1] / krw[-2] - 1.0) * 100.0
+                      if len(krw) >= 2 and krw[-2] else None)
+        change_won = krw[-1] - krw[-2] if len(krw) >= 2 else None
+        note = (f"전일 대비 {change_won:+,.0f}원 ({change_pct:+.2f}%) · "
+                f"200일선 대비 {dist:+.1f}%"
+                if change_pct is not None else f"200일선 대비 {dist:+.1f}%")
+        add("krw", "환율", "원/달러", "USD/KRW", f"{krw[-1]:,.0f}원",
+            piecewise(dist, MAP_KRW_MA), note, counted=False,
             source=f"{YAHOO} (KRW=X)", asof=as_of("krw"), why=why_krw,
             unit="%", basis="200일 이동평균 대비 이격도(%)",
-            anchors=MAP_KRW_MA)
+            anchors=MAP_KRW_MA,
+            fx_change_pct=round(change_pct, 2) if change_pct is not None else None,
+            fx_dist_pct=round(dist, 2), fx_text=fx_reading(dist))
     else:
         add("krw", "환율", "원/달러", "USD/KRW", note="데이터 없음",
             counted=False, why=why_krw)

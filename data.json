@@ -1,10 +1,10 @@
 {
- "updated_at": "2026-12-15 19:15 KST",
- "generated_at": "2026-12-15T19:15:20+09:00",
+ "updated_at": "2026-12-15 20:03 KST",
+ "generated_at": "2026-12-15T20:03:54+09:00",
  "market_as_of": "2026-12-14",
  "counted_total": 15,
  "counted_available": 14,
- "composite": 52.4,
+ "composite": 52.6,
  "regime": "🟡 중립 구간",
  "history": [
   {
@@ -19,7 +19,7 @@
   },
   {
    "date": "2026-12-15",
-   "composite": 52.4,
+   "composite": 52.6,
    "regime": "🟡 중립 구간"
   }
  ],
@@ -65,6 +65,10 @@
     ]
    ],
    "proxy": "",
+   "status": "live",
+   "fx_change_pct": null,
+   "fx_dist_pct": null,
+   "fx_reading": "",
    "history": [
     9.8007,
     8.6318,
@@ -170,6 +174,10 @@
     ]
    ],
    "proxy": "",
+   "status": "live",
+   "fx_change_pct": null,
+   "fx_dist_pct": null,
+   "fx_reading": "",
    "history": [
     53.1156,
     48.4125,
@@ -239,8 +247,8 @@
    "category": "심리",
    "label_kr": "VIX",
    "label_en": "VIX",
-   "value": "23.6",
-   "score": 61,
+   "value": "24.2",
+   "score": 62,
    "note": "보통",
    "counted": true,
    "source": "Yahoo Finance (^VIX)",
@@ -275,6 +283,10 @@
     ]
    ],
    "proxy": "",
+   "status": "live",
+   "fx_change_pct": null,
+   "fx_dist_pct": null,
+   "fx_reading": "",
    "history": [
     16.87,
     13.47,
@@ -335,7 +347,7 @@
     26.62,
     23.81,
     18.46,
-    23.59
+    24.16
    ],
    "history_period": "2025-12-18 ~ 2026-12-15"
   },
@@ -364,6 +376,10 @@
     ]
    ],
    "proxy": "",
+   "status": "live",
+   "fx_change_pct": null,
+   "fx_dist_pct": null,
+   "fx_reading": "",
    "history": [
     46.4,
     54.8857,
@@ -424,7 +440,7 @@
     10.9613,
     30.0286,
     33.6571,
-    23.9429
+    23.8
    ],
    "history_period": "2025-12-15 ~ 2026-12-15"
   },
@@ -469,6 +485,10 @@
     ]
    ],
    "proxy": "",
+   "status": "live",
+   "fx_change_pct": null,
+   "fx_dist_pct": null,
+   "fx_reading": "",
    "history": [
     3.51,
     2.72,
@@ -574,6 +594,10 @@
     ]
    ],
    "proxy": "",
+   "status": "live",
+   "fx_change_pct": null,
+   "fx_dist_pct": null,
+   "fx_reading": "",
    "history": [
     68.62,
     67.14,
@@ -643,7 +667,7 @@
    "category": "거시",
    "label_kr": "달러인덱스",
    "label_en": "DOLLAR IDX",
-   "value": "106.0 (+5.3%)",
+   "value": "105.9 (+5.3%)",
    "score": 20,
    "note": "200일선 대비",
    "counted": true,
@@ -675,6 +699,10 @@
     ]
    ],
    "proxy": "",
+   "status": "live",
+   "fx_change_pct": null,
+   "fx_dist_pct": null,
+   "fx_reading": "",
    "history": [
     -1.3082,
     -0.7268,
@@ -735,7 +763,7 @@
     3.8011,
     3.8571,
     4.727,
-    5.3255
+    5.3156
    ],
    "history_period": "2025-12-15 ~ 2026-12-15"
   },
@@ -744,7 +772,7 @@
    "category": "거시",
    "label_kr": "WTI 유가",
    "label_en": "WTI OIL",
-   "value": "77.0 (-14.1%)",
+   "value": "76.7 (-14.4%)",
    "score": 64,
    "note": "200일선 대비",
    "counted": true,
@@ -776,6 +804,10 @@
     ]
    ],
    "proxy": "",
+   "status": "live",
+   "fx_change_pct": null,
+   "fx_dist_pct": null,
+   "fx_reading": "",
    "history": [
     -10.4281,
     -10.3698,
@@ -836,7 +868,7 @@
     -4.8851,
     -6.2891,
     -5.3094,
-    -14.1853
+    -14.3519
    ],
    "history_period": "2025-12-15 ~ 2026-12-15"
   },
@@ -873,6 +905,10 @@
     ]
    ],
    "proxy": "FRED 스프레드를 가져오지 못해 채권 ETF 비율로 대신합니다.",
+   "status": "live",
+   "fx_change_pct": null,
+   "fx_dist_pct": null,
+   "fx_reading": "",
    "history": [
     0.085,
     -0.2701,
@@ -978,6 +1014,10 @@
     ]
    ],
    "proxy": "FRED 10Y-2Y를 가져오지 못해 10Y-5Y로 대신합니다.",
+   "status": "live",
+   "fx_change_pct": null,
+   "fx_dist_pct": null,
+   "fx_reading": "",
    "history": [
     0.443,
     0.456,
@@ -1071,6 +1111,10 @@
     ]
    ],
    "proxy": "FRED 실질금리를 가져오지 못해 물가연동채 ETF 추세로 대신합니다. TIP 가격이 오르면 실질금리는 내린 것입니다.",
+   "status": "live",
+   "fx_change_pct": null,
+   "fx_dist_pct": null,
+   "fx_reading": "",
    "history": [
     0.069,
     0.3132,
@@ -1151,6 +1195,10 @@
    "basis": "",
    "anchors": null,
    "proxy": "FRED 수집에 실패했고 시카고 연은 파일도 최신이 아니어서 오래된 값을 현재값처럼 보여주지 않습니다.",
+   "status": "missing",
+   "fx_change_pct": null,
+   "fx_dist_pct": null,
+   "fx_reading": "",
    "history": [],
    "history_period": ""
   },
@@ -1191,6 +1239,10 @@
     ]
    ],
    "proxy": "GDP는 2025년 연간 값이라 연중 성장이 반영되지 않아 비율이 실제보다 높게 나올 수 있습니다.",
+   "status": "live",
+   "fx_change_pct": null,
+   "fx_dist_pct": null,
+   "fx_reading": "",
    "history": [
     222.0401,
     221.6734,
@@ -1292,6 +1344,10 @@
     ]
    ],
    "proxy": "",
+   "status": "live",
+   "fx_change_pct": null,
+   "fx_dist_pct": null,
+   "fx_reading": "",
    "history": [
     -0.1,
     -0.1,
@@ -1388,6 +1444,10 @@
     ]
    ],
    "proxy": "종목 단위 시장 폭 데이터가 없어 동일가중 지수 비율로 대신합니다.",
+   "status": "live",
+   "fx_change_pct": null,
+   "fx_dist_pct": null,
+   "fx_reading": "",
    "history": [
     -3.322,
     -3.0555,
@@ -1457,13 +1517,13 @@
    "category": "환율",
    "label_kr": "원/달러",
    "label_en": "USD/KRW",
-   "value": "1,340 (-6.2%)",
+   "value": "1,339원",
    "score": 70,
-   "note": "종합 제외",
+   "note": "전일 대비 +16원 (+1.21%) · 200일선 대비 -6.3%",
    "counted": false,
    "source": "Yahoo Finance (KRW=X)",
    "as_of": "2026-12-15",
-   "why": "원화 약세면 달러 자산이 비싸게 느껴집니다. 달러인덱스와 겹쳐 종합 점수에서는 뺍니다.",
+   "why": "원화 약세면 달러 자산이 비싸게 느껴집니다. 달러인덱스와 겹쳐 종합 점수에는 반영하지 않고 체감 참고용으로만 보여줍니다.",
    "unit": "%",
    "basis": "200일 이동평균 대비 이격도(%)",
    "anchors": [
@@ -1481,6 +1541,10 @@
     ]
    ],
    "proxy": "",
+   "status": "live",
+   "fx_change_pct": 1.21,
+   "fx_dist_pct": -6.25,
+   "fx_reading": "환율이 평균보다 낮아 달러 자산 진입 부담이 완화된 상태입니다.",
    "history": [
     2.4307,
     2.2504,
@@ -1541,7 +1605,7 @@
     -6.548,
     -6.4728,
     -7.5796,
-    -6.2077
+    -6.2314
    ],
    "history_period": "2025-12-26 ~ 2026-12-15"
   }

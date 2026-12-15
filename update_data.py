@@ -223,32 +223,51 @@ def append_score_history(hist: list[dict], date: str,
     return hist[-400:]
 
 
-def carry_forward_nfci(indicators: list) -> None:
-    """If today's NFCI fetch failed, keep the previous published value
-    for up to 28 days (it is a weekly series with a release lag),
-    clearly labeled. Older than that, it stays unavailable."""
-    nfci = next((i for i in indicators if i.key == "nfci"), None)
-    if nfci is None or nfci.score is not None:
+# 결측 폴백 허용 기간(일): 지표 주기보다 넉넉하되, 오래된 값을 현재값처럼
+# 보여주지 않는 선. 허용 기간 안이면 직전 유효값을 '직전 값 반영'으로
+# 대체하고, 넘으면 제외한 뒤 "N/15개 반영"으로 표시한다.
+CARRY_MAX_AGE_DAYS = {
+    "nfci": 28,     # 주간 + 발표 지연
+    "sahm": 75,     # 월간 + 발표 지연
+    "buffett": 45,  # GDP 분기/연간
+}
+CARRY_DEFAULT_MAX_AGE_DAYS = 10  # 일간 지표
+
+
+def carry_forward_missing(indicators: list) -> None:
+    """오늘 수집에 실패한 지표는 직전 발표 값을 허용 기간 안에서만
+    대체 반영한다(status='carried'). 허용 기간을 넘기면 결측으로 두고
+    종합 평균에서 제외한다. 기준일(as_of)은 원래 날짜를 유지하므로
+    반복 대체돼도 나이가 계속 쌓여 결국 제외된다."""
+    missing = [i for i in indicators if i.score is None]
+    if not missing:
         return
     try:
         prev = json.loads((HERE / "data.json").read_text(encoding="utf-8"))
     except Exception:
         return
-    old = next((i for i in prev.get("indicators", [])
-                if i.get("key") == "nfci" and i.get("score") is not None),
-               None)
-    if not old or not ind._fresh_enough(old.get("as_of", ""), 28):
-        return
-    nfci.value = old["value"]
-    nfci.score = float(old["score"])
-    nfci.note = old.get("note", "")
-    nfci.source = old.get("source", "")
-    nfci.as_of = old.get("as_of", "")
-    nfci.unit = old.get("unit", "")
-    nfci.basis = old.get("basis", "")
-    nfci.anchors = old.get("anchors")
-    nfci.proxy = ("오늘 수집에 실패해 직전 발표 값을 유지합니다. "
-                  "주간 지표라 기준일이 며칠 전입니다.")
+    prev_by_key = {i.get("key"): i for i in prev.get("indicators", [])}
+    for cur in missing:
+        old = prev_by_key.get(cur.key)
+        if not old or old.get("score") is None:
+            continue
+        max_age = CARRY_MAX_AGE_DAYS.get(cur.key, CARRY_DEFAULT_MAX_AGE_DAYS)
+        if not ind._fresh_enough(old.get("as_of", ""), max_age):
+            continue
+        cur.value = old["value"]
+        cur.score = float(old["score"])
+        cur.note = old.get("note", "")
+        cur.source = old.get("source", "")
+        cur.as_of = old.get("as_of", "")
+        cur.unit = old.get("unit", "")
+        cur.basis = old.get("basis", "")
+        cur.anchors = old.get("anchors")
+        cur.fx_change_pct = old.get("fx_change_pct")
+        cur.fx_dist_pct = old.get("fx_dist_pct")
+        cur.fx_reading = old.get("fx_reading", "")
+        cur.status = "carried"
+        cur.proxy = (f"오늘 수집에 실패해 직전 값({cur.as_of} 기준)을 "
+                     "반영합니다.")
 
 
 # --- Static fallback -------------------------------------------------------
@@ -260,9 +279,15 @@ def carry_forward_nfci(indicators: list) -> None:
 # refreshed only when index.html is pushed again. It therefore always
 # states its 기준 시각 and points readers to the page for live data.
 # Mirrors PROBABILITY_JOURNAL in index.html; keep the two in sync.
+# 판정 기준(index/base_*/threshold)은 기록 시점에 함께 저장하며 이후
+# 수정하지 않는다. 결과는 적중/불일치 모두 누적 공개한다.
 JOURNAL = [
     {"no": 1, "recorded": "2026-12-13", "up": 45, "flat": 35,
-     "down": 20, "verify": "2026-12-20", "result": None},
+     "down": 20, "verify": "2026-12-20", "result": None,
+     "result_close": None,
+     "index": "S&P 500", "base_date": "2026-12-11",
+     "base_close": 7066.17, "threshold_pct": 1.0,
+     "up_line": 7136.83, "down_line": 6995.51},
 ]
 CATEGORY_GROUPS = [
     ("추세", ["추세"]),
@@ -282,24 +307,63 @@ def _md(date_str: str) -> str:
     return f"{int(parts[1])}/{int(parts[2])}" if len(parts) == 3 else date_str
 
 
-def fallback_conclusion(payload: dict) -> str:
+# 최고·최저 신호 동점 시 서사가 강한 지표 우선 (JS와 동일 규칙)
+SIGNAL_PRIORITY = ["fg", "buffett", "sahm", "vix", "spx_ma", "nfci", "dxy",
+                   "hy", "real", "move", "curve", "vix_term", "rsi", "wti",
+                   "breadth"]
+
+
+def signal_extremes(payload: dict):
+    """(가장 강한 매수 신호, 가장 강한 경계 신호) — 종합 반영 지표만."""
     scored = [i for i in payload["indicators"]
               if i["counted"] and i["score"] is not None]
     if not scored:
-        return ""
-    # Same tie-break priority as the JS conclusion (공포·밸류 first).
-    priority = ["fg", "buffett", "sahm", "vix", "spx_ma", "nfci", "dxy",
-                "hy", "real", "move", "curve", "vix_term", "rsi", "wti",
-                "breadth"]
+        return None, None
 
     def tie(i):
-        return (len(priority) - priority.index(i["key"])) * 0.01 \
-            if i["key"] in priority else 0
+        return (len(SIGNAL_PRIORITY) - SIGNAL_PRIORITY.index(i["key"])) * 0.01 \
+            if i["key"] in SIGNAL_PRIORITY else 0
 
     hi = max(scored, key=lambda i: i["score"] + tie(i))
     lo = min(scored, key=lambda i: i["score"] - tie(i))
-    return (f"가장 강한 신호는 {hi['label_kr']}({hi['score']}점), "
-            f"가장 약한 신호는 {lo['label_kr']}({lo['score']}점)입니다.")
+    return hi, lo
+
+
+def fallback_conclusion(payload: dict) -> str:
+    """오늘의 한 줄: 전문용어 없이 50자 이내 (JS conclusion과 동일 규칙)."""
+    hi, lo = signal_extremes(payload)
+    if hi is None:
+        return ""
+    if hi["score"] >= 60 and lo["score"] <= 40:
+        return "공포 신호와 비싼 가격 신호가 함께 있는 날입니다."
+    if lo["score"] >= 55:
+        return "대부분의 신호가 싸다고 말하는 날입니다."
+    if hi["score"] <= 45:
+        return "대부분의 신호가 비싸다고 말하는 날입니다."
+    return "신호가 서로 엇갈리는 날입니다."
+
+
+def fallback_guide(payload: dict) -> str:
+    """상충 신호 상태 설명 한 줄. 규칙 기반 템플릿, 권유 표현 금지."""
+    hi, lo = signal_extremes(payload)
+    if hi is None:
+        return ""
+    if hi["score"] >= 60 and lo["score"] <= 40:
+        return ("단기 공포·조정 신호와 구조적 부담·고평가 신호가 함께 있어, "
+                "종합 점수만으로 방향을 정하기 어려운 상태입니다.")
+    if lo["score"] >= 55:
+        return "매수 신호가 경계 신호보다 우세한 상태입니다."
+    if hi["score"] <= 45:
+        return "경계 신호가 매수 신호보다 우세한 상태입니다."
+    return "매수 신호와 경계 신호가 비슷하게 섞인 상태입니다."
+
+
+def journal_criteria_text(j: dict) -> str:
+    return (f"{j['index']} {_md(j['base_date'])} 종가 "
+            f"{j['base_close']:,.2f} 기준, "
+            f"+{j['threshold_pct']:.0f}% 초과({j['up_line']:,.2f} 초과) 상승 · "
+            f"−{j['threshold_pct']:.0f}% 미만({j['down_line']:,.2f} 미만) 하락 · "
+            f"그 사이 횡보")
 
 
 def render_fallback(payload: dict) -> dict[str, str]:
@@ -314,12 +378,25 @@ def render_fallback(payload: dict) -> dict[str, str]:
         d = round(composite - hist[-2]["composite"], 1)
         if d:
             delta = f" · 전일 대비 {'+' if d > 0 else ''}{d:.1f}"
+    hi, lo = signal_extremes(payload)
+    signals = ""
+    if hi is not None:
+        signals = (
+            f'<div class="signals">'
+            f'<div class="signal hi"><span class="slabel">가장 강한 매수 신호</span>'
+            f'<span class="sname">{_esc(hi["label_kr"])} {_esc(hi["score"])}점</span></div>'
+            f'<div class="signal lo"><span class="slabel">가장 강한 경계 신호</span>'
+            f'<span class="sname">{_esc(lo["label_kr"])} {_esc(lo["score"])}점</span></div>'
+            f'</div>'
+            f'<p class="guide">{_esc(fallback_guide(payload))}</p>')
     summary = (
         f'<div class="summary-main">'
         f'<div class="regime-row"><div class="regime">'
         f'종합 점수 {_esc(composite)} / 100 · {_esc(regime)}{_esc(delta)}'
         f'</div></div>'
+        f'<p class="legend">점수가 높을수록 공포·저평가, 낮을수록 탐욕·고평가입니다.</p>'
         f'<p class="conclusion">오늘의 한 줄 — {_esc(conclusion)}</p>'
+        f'{signals}'
         f'<p class="regime-note">예측이 아닌 국면 확인용입니다.</p>'
         f'<p class="updated">아래 내용은 <b>{_esc(payload["updated_at"])}</b> '
         f'기준 정적 스냅샷입니다. 최신 데이터는 이 페이지에서 확인하세요. '
@@ -330,7 +407,8 @@ def render_fallback(payload: dict) -> dict[str, str]:
     strip = (f'<span class="jlabel">확률 일지 #{j["no"]}</span>'
              f'<span>이번 주 기록 상승 {j["up"]} · 횡보 {j["flat"]} · '
              f'하락 {j["down"]}</span>'
-             f'<span class="jverify">{_md(j["verify"])} 검증</span>')
+             f'<span class="jverify">{_esc(j["index"])} '
+             f'±{j["threshold_pct"]:.0f}% 기준 · {_md(j["verify"])} 검증</span>')
     by_cat: dict[str, list] = {}
     for i in payload["indicators"]:
         by_cat.setdefault(i["category"], []).append(i)
@@ -339,30 +417,60 @@ def render_fallback(payload: dict) -> dict[str, str]:
         inds = [i for c in cats for i in by_cat.get(c, [])]
         if not inds:
             continue
-        rows = "".join(
-            f'<li>{_esc(i["label_kr"])}: {_esc(i["value"])} · '
-            f'{i["score"] if i["score"] is not None else "데이터 없음"}'
-            f'{"점" if i["score"] is not None else ""}'
-            f'{" (보너스, 종합 제외)" if not i["counted"] else ""}</li>'
-            for i in inds)
+        def row(i):
+            if i["score"] is None:
+                return (f'<li>{_esc(i["label_kr"])}: 데이터 없음 '
+                        f'(종합 점수에서 제외)</li>')
+            extra = ""
+            if i.get("status") == "carried":
+                extra += " (직전 값 반영)"
+            if not i["counted"]:
+                extra += " (종합 점수 미반영)"
+                if i.get("fx_reading"):
+                    extra += f' — {_esc(i["fx_reading"])}'
+            return (f'<li>{_esc(i["label_kr"])}: {_esc(i["value"])} · '
+                    f'{i["score"]}점{extra}</li>')
+        rows = "".join(row(i) for i in inds)
         board_parts.append(
             f'<h2 class="cat">{_esc(label)}</h2>'
             f'<ul class="fallback-list">{rows}</ul>')
-    record = "".join(
-        f'<div class="record-line"><span class="rno">#{e["no"]}</span>'
-        f'<span>상승 {e["up"]} · 횡보 {e["flat"]} · 하락 {e["down"]}</span>'
-        f'<span class="rmeta">{_md(e["recorded"])} 기록 · '
-        f'{("결과 " + _esc(e["result"])) if e["result"] else _md(e["verify"]) + " 검증 예정"}'
-        f'</span></div>'
-        for e in reversed(JOURNAL))
+    def record_row(e):
+        if e["result"]:
+            close = (f' ({e["result_close"]:,.2f})'
+                     if e.get("result_close") else "")
+            outcome = f'결과 {_esc(e["result"])}{close}'
+        else:
+            outcome = f'{_md(e["verify"])} 검증 예정'
+        return (f'<tr><td class="rno">#{e["no"]}<br>'
+                f'<span class="rmeta">{_md(e["recorded"])} 기록</span></td>'
+                f'<td>상승 {e["up"]} · 횡보 {e["flat"]} · 하락 {e["down"]}</td>'
+                f'<td class="rcriteria">{_esc(journal_criteria_text(e))}</td>'
+                f'<td>{outcome}</td></tr>')
+    record = (
+        '<table class="record-table"><thead><tr><th>기록</th><th>예측 확률</th>'
+        '<th>판정 기준 (기록 시점 고정)</th><th>결과</th></tr></thead><tbody>'
+        + "".join(record_row(e) for e in reversed(JOURNAL))
+        + '</tbody></table>'
+        '<p class="record-note">판정 기준은 기록할 때 함께 저장하고 이후 바꾸지 '
+        '않습니다. 결과는 적중·불일치 모두 누적 공개합니다.</p>')
     scoring = (
-        f'<p>각 지표는 장기 매수 매력도 0~100점으로 변환합니다. '
-        f'종합 점수는 보너스 지표(원/달러)를 제외한 '
+        f'<p>각 지표는 <b>장기 매수 매력도 0~100점</b>으로 변환합니다. '
+        f'공포·침체·하락 압력이 클수록 점수가 높고, '
+        f'과열·탐욕·고평가일수록 낮습니다.</p>'
+        f'<p>종합 점수는 원/달러를 제외한 '
         f'{payload["counted_total"]}개 지표 점수의 단순 평균입니다. '
-        f'구간 판정: 65점 이상 공격 · 55점 이상 적극 · 45점 이상 중립 · '
-        f'35점 이상 신중 · 그 아래 방어.</p>')
+        f'데이터가 없는 지표는 허용 기간 안이면 직전 값을 반영하고, '
+        f'넘으면 평균에서 제외한 뒤 반영 개수를 표시합니다.</p>'
+        f'<p>구간 판정: 65점 이상 공격 · 55점 이상 적극 · 45점 이상 중립 · '
+        f'35점 이상 신중 · 그 아래 방어.</p>'
+        f'<p>공포탐욕지수에는 변동성 등 심리 요소가 이미 들어가 있어 VIX와 '
+        f'일부 겹칠 수 있습니다. VIX·VIX 기간구조·MOVE도 변동성을 다른 '
+        f'각도로 보는 지표라 중복 반영 가능성이 있습니다.</p>')
     og_title = f"지렛대 — 시장 국면 {composite} {regime}"
-    og_desc = (f"{conclusion} 확률 일지 #{j['no']} 상승 {j['up']} · "
+    extremes = (f"매수 신호 {hi['label_kr']} {hi['score']}점, "
+                f"경계 신호 {lo['label_kr']} {lo['score']}점. "
+                if hi is not None else "")
+    og_desc = (f"{conclusion} {extremes}확률 일지 #{j['no']} 상승 {j['up']} · "
                f"횡보 {j['flat']} · 하락 {j['down']}, "
                f"{_md(j['verify'])} 검증. ({payload['updated_at']} 기준)")
     og = "\n".join([
@@ -403,7 +511,7 @@ def update_index_fallback(payload: dict) -> bool:
 
 def main() -> int:
     indicators = ind.collect_indicators()
-    carry_forward_nfci(indicators)
+    carry_forward_missing(indicators)
     history = collect_history()
     composite = ind.composite_score(indicators)
     now = datetime.now(KST)
@@ -444,6 +552,10 @@ def main() -> int:
                 "basis": i.basis,
                 "anchors": i.anchors,
                 "proxy": i.proxy,
+                "status": i.status,
+                "fx_change_pct": i.fx_change_pct,
+                "fx_dist_pct": i.fx_dist_pct,
+                "fx_reading": i.fx_reading,
                 "history": history.get(i.key, {}).get("values", []),
                 "history_period": history.get(i.key, {}).get("period", ""),
             }

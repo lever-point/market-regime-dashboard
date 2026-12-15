@@ -5,13 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>지렛대 — 시장 국면 대시보드</title>
 <meta name="description" content="지렛대의 시장 국면 대시보드. 추세·심리·거시·밸류·경기 16개 지표를 0~100 매수 매력도 점수로 기록하고 검증합니다.">
-<!-- FALLBACK:og --><meta property="og:title" content="지렛대 — 시장 국면 52.4 중립 구간">
-<meta property="og:description" content="가장 강한 신호는 공포탐욕지수(76점), 가장 약한 신호는 버핏 지수 대용(W5000/GDP)(19점)입니다. 확률 일지 #1 상승 45 · 횡보 35 · 하락 20, 12/20 검증. (2026-12-15 19:15 KST 기준)">
+<!-- FALLBACK:og --><meta property="og:title" content="지렛대 — 시장 국면 52.6 중립 구간">
+<meta property="og:description" content="공포 신호와 비싼 가격 신호가 함께 있는 날입니다. 매수 신호 공포탐욕지수 76점, 경계 신호 버핏 지수 대용(W5000/GDP) 19점. 확률 일지 #1 상승 45 · 횡보 35 · 하락 20, 12/20 검증. (2026-12-15 20:03 KST 기준)">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://lever-point.github.io/market-regime-dashboard/">
 <meta name="twitter:card" content="summary">
-<meta name="twitter:title" content="지렛대 — 시장 국면 52.4 중립 구간">
-<meta name="twitter:description" content="가장 강한 신호는 공포탐욕지수(76점), 가장 약한 신호는 버핏 지수 대용(W5000/GDP)(19점)입니다. 확률 일지 #1 상승 45 · 횡보 35 · 하락 20, 12/20 검증. (2026-12-15 19:15 KST 기준)"><!-- /FALLBACK:og -->
+<meta name="twitter:title" content="지렛대 — 시장 국면 52.6 중립 구간">
+<meta name="twitter:description" content="공포 신호와 비싼 가격 신호가 함께 있는 날입니다. 매수 신호 공포탐욕지수 76점, 경계 신호 버핏 지수 대용(W5000/GDP) 19점. 확률 일지 #1 상승 45 · 횡보 35 · 하락 20, 12/20 검증. (2026-12-15 20:03 KST 기준)"><!-- /FALLBACK:og -->
 <style>
   :root{
     --bg:#0a0e1a; --panel:#111830; --panel2:#161f3d; --line:#232f52;
@@ -63,6 +63,21 @@
         background:linear-gradient(180deg,var(--panel2),var(--panel));font-size:13.5px}
   .record-line .rno{font-weight:800}
   .record-line .rmeta{color:var(--muted);font-size:12.5px;margin-left:auto}
+  .record-table{width:100%;border-collapse:collapse;font-size:13px;
+        border:1px solid var(--line);border-radius:12px;overflow:hidden;
+        background:linear-gradient(180deg,var(--panel2),var(--panel))}
+  .record-table th,.record-table td{padding:9px 12px;text-align:left;
+        border-bottom:1px solid var(--line);vertical-align:top}
+  .record-table th{color:var(--teal);font-size:11.5px;letter-spacing:.5px}
+  .record-table .rno{font-weight:800;white-space:nowrap}
+  .record-table .rmeta{color:var(--muted);font-size:11.5px;font-weight:400}
+  .record-table .rcriteria{color:#c3cbdf;font-size:12.5px;line-height:1.5}
+  .record-note{color:var(--muted);font-size:12px;margin-top:8px;line-height:1.55}
+  @media (max-width:560px){
+    .record-table{font-size:12px}
+    .record-table th,.record-table td{padding:7px 8px}
+    .record-table .rcriteria{font-size:11.5px}
+  }
 
   /* 요약 */
   .summary{display:flex;flex-wrap:wrap;gap:18px;align-items:center;justify-content:center;
@@ -89,9 +104,19 @@
   .delta{font-size:13.5px;font-weight:700;font-variant-numeric:tabular-nums;
          border:1px solid var(--line);border-radius:99px;padding:2px 10px;background:rgba(255,255,255,.03)}
   .delta.up{color:var(--teal)} .delta.down{color:var(--orange)} .delta.flat{color:var(--muted)}
+  .legend{color:var(--muted);font-size:12.5px;margin-top:6px}
   .conclusion{font-size:clamp(16px,2.6vw,19px);font-weight:700;line-height:1.5;margin-top:10px}
   .conclusion .hl{background:linear-gradient(90deg,var(--teal),var(--violet));
         -webkit-background-clip:text;background-clip:text;color:transparent}
+  .signals{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+  .signal{border:1px solid var(--line);border-radius:10px;padding:8px 12px;
+        background:rgba(255,255,255,.02);display:flex;flex-direction:column;gap:2px}
+  .signal .slabel{font-size:11px;font-weight:700;letter-spacing:.5px}
+  .signal.hi .slabel{color:var(--teal)}
+  .signal.lo .slabel{color:var(--orange)}
+  .signal .sname{font-size:14px;font-weight:700;line-height:1.4}
+  .guide{color:#c3cbdf;font-size:13px;line-height:1.55;margin-top:10px}
+  @media (max-width:520px){.signals{grid-template-columns:1fr}}
   .regime-note{color:var(--muted);font-size:13px;margin-top:8px;line-height:1.55}
   .updated{color:var(--muted);font-size:12.5px;margin-top:12px;
            border-top:1px dashed var(--line);padding-top:10px;font-variant-numeric:tabular-nums}
@@ -146,7 +171,9 @@
   .nodata{color:var(--muted);font-size:14px;margin-top:10px}
   .bonus{opacity:.85}
   .tag{font-size:10px;color:var(--violet);border:1px solid var(--violet);
-       border-radius:99px;padding:1px 7px;vertical-align:middle}
+       border-radius:99px;padding:1px 7px;vertical-align:middle;white-space:nowrap}
+  .tag.carried{color:var(--yellow);border-color:var(--yellow)}
+  .fx-reading{color:#c3cbdf;font-size:12.5px;line-height:1.5;margin-top:8px}
   footer{color:var(--muted);font-size:12px;line-height:1.7;margin-top:36px;
          border-top:1px solid var(--line);padding-top:16px;text-align:center}
   footer .social{margin-bottom:10px;font-size:13px}
@@ -195,23 +222,22 @@
     <a href="#board">지표</a>
     <a href="#record">기록</a>
   </nav>
-  <section class="summary" id="summary" aria-label="종합 점수"><!-- FALLBACK:summary --><div class="summary-main"><div class="regime-row"><div class="regime">종합 점수 52.4 / 100 · 중립 구간 · 전일 대비 +1.5</div></div><p class="conclusion">오늘의 한 줄 — 가장 강한 신호는 공포탐욕지수(76점), 가장 약한 신호는 버핏 지수 대용(W5000/GDP)(19점)입니다.</p><p class="regime-note">예측이 아닌 국면 확인용입니다.</p><p class="updated">아래 내용은 <b>2026-12-15 19:15 KST</b> 기준 정적 스냅샷입니다. 최신 데이터는 이 페이지에서 확인하세요. 종합 반영 지표 15개 중 14개 반영</p></div><!-- /FALLBACK:summary --></section>
-  <div class="journal-strip" id="journal-strip" aria-label="이번 주 확률 일지"><!-- FALLBACK:journal-strip --><span class="jlabel">확률 일지 #1</span><span>이번 주 기록 상승 45 · 횡보 35 · 하락 20</span><span class="jverify">12/20 검증</span><!-- /FALLBACK:journal-strip --></div>
-  <main id="board"><!-- FALLBACK:board --><h2 class="cat">추세</h2><ul class="fallback-list"><li>S&amp;P500 200일선: -5.3% · 76점</li><li>RSI(14): 34 · 70점</li></ul><h2 class="cat">심리</h2><ul class="fallback-list"><li>VIX: 23.6 · 61점</li><li>공포탐욕지수: 24 · 76점</li><li>VIX 기간구조: +0.45 · 61점</li><li>MOVE 지수(채권 변동성): 92 · 50점</li></ul><h2 class="cat">거시</h2><ul class="fallback-list"><li>달러인덱스: 106.0 (+5.3%) · 20점</li><li>WTI 유가: 77.0 (-14.1%) · 64점</li><li>신용위험 대용(HYG/LQD): -1.2% · 59점</li><li>금리차 대용 10Y-5Y: +0.15%p · 50점</li><li>실질금리 대용(TIP 추세): -2.7% · 37점</li><li>금융여건지수 NFCI: — · 데이터 없음</li></ul><h2 class="cat">밸류 · 경기 · 폭 · 환율</h2><ul class="fallback-list"><li>버핏 지수 대용(W5000/GDP): 227% · 19점</li><li>샘 룰(침체 신호): -0.03 · 65점</li><li>시장 폭 대용(RSP/SPY): +5.4% · 28점</li><li>원/달러: 1,340 (-6.2%) · 70점 (보너스, 종합 제외)</li></ul><!-- /FALLBACK:board --></main>
+  <section class="summary" id="summary" aria-label="종합 점수"><!-- FALLBACK:summary --><div class="summary-main"><div class="regime-row"><div class="regime">종합 점수 52.6 / 100 · 중립 구간 · 전일 대비 +1.7</div></div><p class="legend">점수가 높을수록 공포·저평가, 낮을수록 탐욕·고평가입니다.</p><p class="conclusion">오늘의 한 줄 — 공포 신호와 비싼 가격 신호가 함께 있는 날입니다.</p><div class="signals"><div class="signal hi"><span class="slabel">가장 강한 매수 신호</span><span class="sname">공포탐욕지수 76점</span></div><div class="signal lo"><span class="slabel">가장 강한 경계 신호</span><span class="sname">버핏 지수 대용(W5000/GDP) 19점</span></div></div><p class="guide">단기 공포·조정 신호와 구조적 부담·고평가 신호가 함께 있어, 종합 점수만으로 방향을 정하기 어려운 상태입니다.</p><p class="regime-note">예측이 아닌 국면 확인용입니다.</p><p class="updated">아래 내용은 <b>2026-12-15 20:03 KST</b> 기준 정적 스냅샷입니다. 최신 데이터는 이 페이지에서 확인하세요. 종합 반영 지표 15개 중 14개 반영</p></div><!-- /FALLBACK:summary --></section>
+  <div class="journal-strip" id="journal-strip" aria-label="이번 주 확률 일지"><!-- FALLBACK:journal-strip --><span class="jlabel">확률 일지 #1</span><span>이번 주 기록 상승 45 · 횡보 35 · 하락 20</span><span class="jverify">S&amp;P 500 ±1% 기준 · 12/20 검증</span><!-- /FALLBACK:journal-strip --></div>
+  <main id="board"><!-- FALLBACK:board --><h2 class="cat">추세</h2><ul class="fallback-list"><li>S&amp;P500 200일선: -5.3% · 76점</li><li>RSI(14): 34 · 70점</li></ul><h2 class="cat">심리</h2><ul class="fallback-list"><li>VIX: 24.2 · 62점</li><li>공포탐욕지수: 24 · 76점</li><li>VIX 기간구조: +0.45 · 61점</li><li>MOVE 지수(채권 변동성): 92 · 50점</li></ul><h2 class="cat">거시</h2><ul class="fallback-list"><li>달러인덱스: 105.9 (+5.3%) · 20점</li><li>WTI 유가: 76.7 (-14.4%) · 64점</li><li>신용위험 대용(HYG/LQD): -1.2% · 59점</li><li>금리차 대용 10Y-5Y: +0.15%p · 50점</li><li>실질금리 대용(TIP 추세): -2.7% · 37점</li><li>금융여건지수 NFCI: 데이터 없음 (종합 점수에서 제외)</li></ul><h2 class="cat">밸류 · 경기 · 폭 · 환율</h2><ul class="fallback-list"><li>버핏 지수 대용(W5000/GDP): 227% · 19점</li><li>샘 룰(침체 신호): -0.03 · 65점</li><li>시장 폭 대용(RSP/SPY): +5.4% · 28점</li><li>원/달러: 1,339원 · 70점 (종합 점수 미반영) — 환율이 평균보다 낮아 달러 자산 진입 부담이 완화된 상태입니다.</li></ul><!-- /FALLBACK:board --></main>
   <section class="record" id="record" aria-label="확률 일지 아카이브">
     <h2>확률 일지 기록</h2>
-    <div id="record-list"><!-- FALLBACK:record-list --><div class="record-line"><span class="rno">#1</span><span>상승 45 · 횡보 35 · 하락 20</span><span class="rmeta">12/13 기록 · 12/20 검증 예정</span></div><!-- /FALLBACK:record-list --></div>
+    <div id="record-list"><!-- FALLBACK:record-list --><table class="record-table"><thead><tr><th>기록</th><th>예측 확률</th><th>판정 기준 (기록 시점 고정)</th><th>결과</th></tr></thead><tbody><tr><td class="rno">#1<br><span class="rmeta">12/13 기록</span></td><td>상승 45 · 횡보 35 · 하락 20</td><td class="rcriteria">S&amp;P 500 12/11 종가 7,066.17 기준, +1% 초과(7,136.83 초과) 상승 · −1% 미만(6,995.51 미만) 하락 · 그 사이 횡보</td><td>12/20 검증 예정</td></tr></tbody></table><p class="record-note">판정 기준은 기록할 때 함께 저장하고 이후 바꾸지 않습니다. 결과는 적중·불일치 모두 누적 공개합니다.</p><!-- /FALLBACK:record-list --></div>
   </section>
   <details class="scoring" id="scoring">
     <summary>점수는 어떻게 계산되나요</summary>
-    <div class="scoring-body" id="scoring-body"><!-- FALLBACK:scoring-body --><p>각 지표는 장기 매수 매력도 0~100점으로 변환합니다. 종합 점수는 보너스 지표(원/달러)를 제외한 15개 지표 점수의 단순 평균입니다. 구간 판정: 65점 이상 공격 · 55점 이상 적극 · 45점 이상 중립 · 35점 이상 신중 · 그 아래 방어.</p><!-- /FALLBACK:scoring-body --></div>
+    <div class="scoring-body" id="scoring-body"><!-- FALLBACK:scoring-body --><p>각 지표는 <b>장기 매수 매력도 0~100점</b>으로 변환합니다. 공포·침체·하락 압력이 클수록 점수가 높고, 과열·탐욕·고평가일수록 낮습니다.</p><p>종합 점수는 원/달러를 제외한 15개 지표 점수의 단순 평균입니다. 데이터가 없는 지표는 허용 기간 안이면 직전 값을 반영하고, 넘으면 평균에서 제외한 뒤 반영 개수를 표시합니다.</p><p>구간 판정: 65점 이상 공격 · 55점 이상 적극 · 45점 이상 중립 · 35점 이상 신중 · 그 아래 방어.</p><p>공포탐욕지수에는 변동성 등 심리 요소가 이미 들어가 있어 VIX와 일부 겹칠 수 있습니다. VIX·VIX 기간구조·MOVE도 변동성을 다른 각도로 보는 지표라 중복 반영 가능성이 있습니다.</p><!-- /FALLBACK:scoring-body --></div>
   </details>
 
   <footer>
     <p class="social">
       <a href="https://www.instagram.com/leverage_point_/" target="_blank" rel="noopener">Instagram @leverage_point_</a>
     </p>
-    점수(0~100)는 각 지표를 장기 매수 매력도로 변환한 값입니다. 100에 가까울수록 공포·저평가 구간, 0에 가까울수록 탐욕·고평가 구간입니다.<br>
     정보 정리용 대시보드이며 투자 권유나 금융 자문이 아닙니다. 지표는 후행성을 가지며 실제 시장 결과와 다를 수 있습니다.
   </footer>
 </div>
@@ -228,10 +254,32 @@ const CATEGORY_GROUPS = [
 
 /* 확률 일지 기록. 주차가 바뀌면 여기에 한 줄 추가하면
    상단 스트립(최신 기록)과 하단 아카이브가 함께 갱신됨.
-   result: 검증 전이면 null, 검증 후에는 "상승" / "횡보" / "하락" */
-const PROBABILITY_JOURNAL = [
-  {no:1, recorded:"2026-12-13", up:45, flat:35, down:20, verify:"2026-12-20", result:null},
+   판정 기준(index/baseDate/baseClose/thresholdPct/upLine/downLine)은
+   기록 시점에 함께 저장하고 이후 수정하지 않는다 (Object.freeze).
+   result: 검증 전이면 null, 검증 후에는 "상승" / "횡보" / "하락".
+   결과는 적중·불일치 모두 누적 공개한다. */
+const PROBABILITY_JOURNAL = Object.freeze([
+  Object.freeze({no:1, recorded:"2026-12-13", up:45, flat:35, down:20,
+    verify:"2026-12-20", result:null, resultClose:null,
+    index:"S&P 500", baseDate:"2026-12-11", baseClose:7066.17,
+    thresholdPct:1, upLine:7136.83, downLine:6995.51}),
+]);
+
+/* 원/달러 체감 해석 규칙 (indicators.py FX_READING_RULES와 동일 상수).
+   200일선 대비 이격도(%) 구간 -> 한 줄 해석. 상태 설명만, 권유 금지. */
+const FX_READING_RULES = [
+  [-3, "환율이 평균보다 낮아 달러 자산 진입 부담이 완화된 상태입니다."],
+  [0, "환율이 평균보다 조금 낮아 달러 자산 진입 부담이 다소 완화된 상태입니다."],
+  [3, "환율이 평균보다 조금 높아 달러 매수 부담이 다소 커진 상태입니다."],
+  [Infinity, "환율이 평균보다 높아 달러 매수 부담이 커진 상태입니다."],
 ];
+function fxReading(ind){
+  if(ind.fx_reading) return ind.fx_reading;
+  if(ind.fx_dist_pct===null||ind.fx_dist_pct===undefined) return "";
+  for(const [limit,text] of FX_READING_RULES)
+    if(ind.fx_dist_pct<=limit) return text;
+  return "";
+}
 
 function md(dateStr){
   const [,m,d]=dateStr.split("-");
@@ -242,55 +290,31 @@ function journalStrip(){
   if(!j) return "";
   return `<span class="jlabel">확률 일지 #${j.no}</span>
     <span>이번 주 기록 상승 ${j.up} · 횡보 ${j.flat} · 하락 ${j.down}</span>
-    <span class="jverify">${md(j.verify)} 검증</span>`;
+    <span class="jverify">${esc(j.index)} ±${j.thresholdPct}% 기준 · ${md(j.verify)} 검증</span>`;
+}
+function journalCriteria(j){
+  const fmt=n=>n.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+  return `${j.index} ${md(j.baseDate)} 종가 ${fmt(j.baseClose)} 기준, ` +
+    `+${j.thresholdPct}% 초과(${fmt(j.upLine)} 초과) 상승 · ` +
+    `−${j.thresholdPct}% 미만(${fmt(j.downLine)} 미만) 하락 · 그 사이 횡보`;
 }
 function recordList(){
-  return [...PROBABILITY_JOURNAL].reverse().map(j=>{
+  const rows=[...PROBABILITY_JOURNAL].reverse().map(j=>{
     const outcome=j.result
-      ? `결과 ${esc(j.result)}`
+      ? `결과 ${esc(j.result)}${j.resultClose?` (${j.resultClose.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2})})`:""}`
       : `${md(j.verify)} 검증 예정`;
-    return `<div class="record-line">
-      <span class="rno">#${j.no}</span>
-      <span>상승 ${j.up} · 횡보 ${j.flat} · 하락 ${j.down}</span>
-      <span class="rmeta">${md(j.recorded)} 기록 · ${outcome}</span>
-    </div>`;
+    return `<tr>
+      <td class="rno">#${j.no}<br><span class="rmeta">${md(j.recorded)} 기록</span></td>
+      <td>상승 ${j.up} · 횡보 ${j.flat} · 하락 ${j.down}</td>
+      <td class="rcriteria">${esc(journalCriteria(j))}</td>
+      <td>${outcome}</td>
+    </tr>`;
   }).join("");
+  return `<table class="record-table">
+    <thead><tr><th>기록</th><th>예측 확률</th><th>판정 기준 (기록 시점 고정)</th><th>결과</th></tr></thead>
+    <tbody>${rows}</tbody></table>
+    <p class="record-note">판정 기준은 기록할 때 함께 저장하고 이후 바꾸지 않습니다. 결과는 적중·불일치 모두 누적 공개합니다.</p>`;
 }
-
-/* 지표별 한 줄 결론 문구. hi=점수 높음(우호), lo=점수 낮음(부담).
-   a: "○○인데" 자리에 들어가는 절, b: "○○ 구조입니다" 자리에 들어가는 수식절 */
-const PHRASE = {
-  spx_ma:  {hi:{a:"가격은 200일선 아래에 눌려 있는데", b:"가격이 200일선 아래에 눌린"},
-            lo:{a:"가격은 200일선 위로 달아올라 있는데", b:"가격이 200일선 위로 달아오른"}},
-  rsi:     {hi:{a:"RSI는 과매도권에 있는데", b:"RSI가 과매도권인"},
-            lo:{a:"RSI는 과매수권에 있는데", b:"RSI가 과매수권인"}},
-  vix:     {hi:{a:"변동성은 공포 구간인데", b:"변동성이 공포 구간인"},
-            lo:{a:"변동성은 안일한 수준인데", b:"변동성이 안일한"}},
-  fg:      {hi:{a:"공포는 극단인데", b:"공포가 극단인"},
-            lo:{a:"탐욕이 가득한데", b:"탐욕이 가득한"}},
-  dxy:     {hi:{a:"달러는 약세인데", b:"달러 약세가 받쳐주는"},
-            lo:{a:"강달러가 발목을 잡고 있는데", b:"강달러가 발목을 잡는"}},
-  wti:     {hi:{a:"유가 부담은 낮은데", b:"유가 부담이 낮은"},
-            lo:{a:"유가 부담이 큰데", b:"유가 부담이 큰"}},
-  hy:      {hi:{a:"신용시장은 안정적인데", b:"신용시장이 안정적인"},
-            lo:{a:"신용위험이 커졌는데", b:"신용위험이 커진"}},
-  curve:   {hi:{a:"금리차는 정상인데", b:"금리차가 정상인"},
-            lo:{a:"금리차가 뒤집혀 있는데", b:"금리차가 뒤집힌"}},
-  real:    {hi:{a:"실질금리 부담은 낮은데", b:"실질금리 부담이 낮은"},
-            lo:{a:"실질금리 부담이 큰데", b:"실질금리 부담이 큰"}},
-  buffett: {hi:{a:"밸류에이션은 저렴한데", b:"밸류에이션이 저렴한"},
-            lo:{a:"밸류에이션은 비싼데", b:"밸류에이션이 발목을 잡는"}},
-  sahm:    {hi:{a:"침체 신호는 없는데", b:"침체 신호가 없는"},
-            lo:{a:"침체 신호가 켜졌는데", b:"침체 신호가 켜진"}},
-  breadth: {hi:{a:"시장 폭 신호는 우호적인데", b:"시장 폭 신호가 우호적인"},
-            lo:{a:"시장 폭 신호는 부담스러운데", b:"시장 폭 신호가 부담스러운"}},
-  nfci:    {hi:{a:"금융여건은 긴축인데", b:"금융여건이 긴축인"},
-            lo:{a:"금융여건은 완화적인데", b:"금융여건이 완화적인"}},
-  move:    {hi:{a:"채권 변동성은 공포 구간인데", b:"채권 변동성이 공포 구간인"},
-            lo:{a:"채권 변동성은 잠잠한데", b:"채권 변동성이 잠잠한"}},
-  vix_term:{hi:{a:"변동성 기간구조는 백워데이션인데", b:"변동성 기간구조가 백워데이션인"},
-            lo:{a:"변동성 기간구조는 안일한데", b:"변동성 기간구조가 안일한"}},
-};
 
 function scoreColor(s){
   if(s===null||s===undefined) return "#5a6a8f";
@@ -301,29 +325,49 @@ function scoreColor(s){
   return "#ff5a5a";
 }
 function esc(t){return String(t).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
-function phrase(ind,side,form){
-  const p=PHRASE[ind.key];
-  if(p) return p[side][form];
-  return form==="a" ? `${ind.label_kr} 신호는 ${side==="hi"?"우호적인데":"부담스러운데"}`
-                    : `${ind.label_kr} 신호가 ${side==="hi"?"우호적인":"부담스러운"}`;
-}
 
-/* 최고·최저 점수 지표로 오늘의 한 줄 결론을 자동 생성 */
-function conclusion(indicators){
+/* 최고·최저 신호 동점 시 서사가 강한 지표 우선 (update_data.py와 동일) */
+const SIGNAL_PRIORITY=["fg","buffett","sahm","vix","spx_ma","nfci","dxy","hy","real","move","curve","vix_term","rsi","wti","breadth"];
+function signalExtremes(indicators){
   const scored=indicators.filter(i=>i.counted&&i.score!==null&&i.score!==undefined);
-  if(!scored.length) return "";
-  /* 동점이면 서사가 강한 지표를 우선 (공포·밸류·침체 신호 순) */
-  const PRIORITY=["fg","buffett","sahm","vix","spx_ma","nfci","dxy","hy","real","move","curve","vix_term","rsi","wti","breadth"];
-  const tie=i=>{const p=PRIORITY.indexOf(i.key);return p<0?0:(PRIORITY.length-p)*0.01;};
+  if(!scored.length) return [null,null];
+  const tie=i=>{const p=SIGNAL_PRIORITY.indexOf(i.key);return p<0?0:(SIGNAL_PRIORITY.length-p)*0.01;};
   const hi=scored.reduce((a,b)=>(b.score+tie(b))>(a.score+tie(a))?b:a);
   const lo=scored.reduce((a,b)=>(b.score-tie(b))<(a.score-tie(a))?b:a);
+  return [hi,lo];
+}
+/* 오늘의 한 줄: 전문용어 없이 50자 이내 */
+function conclusion(indicators){
+  const [hi,lo]=signalExtremes(indicators);
+  if(!hi) return "";
+  let text;
+  if(hi.score>=60&&lo.score<=40) text="공포 신호와 비싼 가격 신호가 함께 있는 날입니다.";
+  else if(lo.score>=55) text="대부분의 신호가 싸다고 말하는 날입니다.";
+  else if(hi.score<=45) text="대부분의 신호가 비싸다고 말하는 날입니다.";
+  else text="신호가 서로 엇갈리는 날입니다.";
+  return `오늘의 한 줄 — <span class="hl">${text}</span>`;
+}
+/* 상충 신호 상태 설명 한 줄. 규칙 기반 템플릿, 권유 표현 금지 */
+function guideLine(indicators){
+  const [hi,lo]=signalExtremes(indicators);
+  if(!hi) return "";
+  let text;
   if(hi.score>=60&&lo.score<=40)
-    return `오늘의 한 줄 — <span class="hl">${esc(phrase(hi,"hi","a"))}, ${esc(phrase(lo,"lo","b"))} 구조입니다.</span>`;
-  if(lo.score>=55)
-    return `오늘의 한 줄 — <span class="hl">대부분의 지표가 우호적인 구조입니다. 가장 강한 신호는 ${esc(hi.label_kr)}(${hi.score}점)입니다.</span>`;
-  if(hi.score<=45)
-    return `오늘의 한 줄 — <span class="hl">대부분의 지표가 부담스러운 구조입니다. 가장 약한 신호는 ${esc(lo.label_kr)}(${lo.score}점)입니다.</span>`;
-  return `오늘의 한 줄 — <span class="hl">신호가 엇갈리는 구조입니다. ${esc(phrase(hi,"hi","a"))}, ${esc(phrase(lo,"lo","b"))} 쪽도 있습니다.</span>`;
+    text="단기 공포·조정 신호와 구조적 부담·고평가 신호가 함께 있어, 종합 점수만으로 방향을 정하기 어려운 상태입니다.";
+  else if(lo.score>=55) text="매수 신호가 경계 신호보다 우세한 상태입니다.";
+  else if(hi.score<=45) text="경계 신호가 매수 신호보다 우세한 상태입니다.";
+  else text="매수 신호와 경계 신호가 비슷하게 섞인 상태입니다.";
+  return `<p class="guide">${text}</p>`;
+}
+function signalsHtml(indicators){
+  const [hi,lo]=signalExtremes(indicators);
+  if(!hi) return "";
+  return `<div class="signals">
+    <div class="signal hi"><span class="slabel">가장 강한 매수 신호</span>
+      <span class="sname">${esc(hi.label_kr)} ${hi.score}점</span></div>
+    <div class="signal lo"><span class="slabel">가장 강한 경계 신호</span>
+      <span class="sname">${esc(lo.label_kr)} ${lo.score}점</span></div>
+  </div>`;
 }
 
 /* history 누적에서 전일 대비 변화량 계산. 전일 데이터가 없으면 표시하지 않음 */
@@ -387,8 +431,10 @@ function gauge(score){
 
 function card(ind){
   const color=scoreColor(ind.score);
+  const badges=(ind.counted?"":' <span class="tag">종합 점수 미반영</span>')
+    +(ind.status==="carried"?' <span class="tag carried">직전 값 반영</span>':"");
   const head=`<div class="top">
-      <div class="name">${esc(ind.label_kr)}${ind.counted?"":' <span class="tag">보너스</span>'}</div>
+      <div class="name">${esc(ind.label_kr)}${badges}</div>
       <div class="score" style="color:${color}">${ind.score??"—"}<small> /100</small></div>
     </div>`;
   const why=ind.why
@@ -396,8 +442,8 @@ function card(ind){
     : "";
   if(ind.score===null||ind.score===undefined){
     return `<article class="card${ind.counted?"":" bonus"}">${head}
-      <p class="nodata">데이터 없음</p>${why}
-      <p class="src">이 지표는 오늘 종합 점수에 반영되지 않았습니다.${ind.proxy?`<br><span class="proxy">${esc(ind.proxy)}</span>`:""}</p></article>`;
+      <p class="nodata">데이터 없음 — 허용 기간을 넘겨 종합 점수에서 제외했습니다.</p>${why}
+      <p class="src">반영된 지표 개수 기준으로 평균을 계산합니다.${ind.proxy?`<br><span class="proxy">${esc(ind.proxy)}</span>`:""}</p></article>`;
   }
   const srcBits=[];
   if(ind.source) srcBits.push(`출처 ${esc(ind.source)}`);
@@ -405,11 +451,14 @@ function card(ind){
   const src=srcBits.length||ind.proxy
     ? `<p class="src">${srcBits.join(" · ")}${ind.proxy?`<br><span class="proxy">${esc(ind.proxy)}</span>`:""}</p>`
     : "";
+  const fx=ind.key==="krw"&&fxReading(ind)
+    ? `<p class="fx-reading">${esc(fxReading(ind))}</p>` : "";
   return `<article class="card${ind.counted?"":" bonus"}">${head}
     <div class="value">${esc(ind.value)}</div>
     <div class="note">${esc(ind.note||"")}</div>
     <div class="bar"><i style="width:${ind.score}%;background:${color}"></i></div>
     ${sparkline(ind,color)}
+    ${fx}
     ${why}
     ${src}
   </article>`;
@@ -419,17 +468,28 @@ function card(ind){
 function scoringHtml(data){
   const rows=data.indicators.filter(i=>i.anchors&&i.anchors.length).map(i=>{
     const anchors=i.anchors.map(([v,s])=>`${v}${i.unit||""} → ${s}점`).join(" · ");
-    return `<tr><td>${esc(i.label_kr)}${i.counted?"":" (보너스)"}<br>
+    return `<tr><td>${esc(i.label_kr)}${i.counted?"":" (종합 미반영)"}<br>
       <span class="basis">${esc(i.basis||"")}</span></td>
       <td class="anchors">${esc(anchors)}</td></tr>`;
   }).join("");
   const total=data.counted_total??data.indicators.filter(i=>i.counted).length;
   return `<p>각 지표는 <b>장기 매수 매력도 0~100점</b>으로 변환합니다.
-    공포가 크고 밸류에이션이 쌀수록 점수가 높고, 탐욕·고평가일수록 낮습니다.
+    공포·침체·하락 압력이 클수록 점수가 높고, 과열·탐욕·고평가일수록 낮습니다.
     아래 표의 구간 사이 값은 직선으로 보간하고, 구간 밖은 끝값으로 고정합니다.</p>
-    <p>종합 점수는 보너스 지표(원/달러)를 제외한 <b>${total}개 지표 점수의 단순 평균</b>입니다.
-    데이터가 없는 지표는 평균에서 빠지고, 그 사실은 상단에 표시합니다.
-    구간 판정: 65점 이상 공격 · 55점 이상 적극 · 45점 이상 중립 · 35점 이상 신중 · 그 아래 방어.</p>
+    <p>종합 점수는 원/달러를 제외한 <b>${total}개 지표 점수의 단순 평균</b>입니다.
+    데이터가 없는 지표는 허용 기간 안이면 직전 값을 반영하고('직전 값 반영' 표시),
+    넘으면 평균에서 제외한 뒤 상단에 반영 개수를 표시합니다.</p>
+    <table><thead><tr><th>구간</th><th>뜻</th></tr></thead><tbody>
+      <tr><td>65점 이상 · 공격</td><td>공포·저평가 신호가 우세한 구간</td></tr>
+      <tr><td>55점 이상 · 적극</td><td>우호적인 신호가 조금 우세한 구간</td></tr>
+      <tr><td>45점 이상 · 중립</td><td>매수 신호와 경계 신호가 섞인 구간</td></tr>
+      <tr><td>35점 이상 · 신중</td><td>부담 신호가 조금 우세한 구간</td></tr>
+      <tr><td>35점 미만 · 방어</td><td>과열·고평가 신호가 우세한 구간</td></tr>
+    </tbody></table>
+    <p>공포탐욕지수에는 변동성 등 심리 요소가 이미 들어가 있어 VIX와 일부
+    겹칠 수 있습니다. VIX·VIX 기간구조·MOVE도 변동성을 다른 각도로 보는
+    지표라 중복 반영 가능성이 있습니다. 달러인덱스와 원/달러도 겹쳐서
+    원/달러는 종합 점수에서 빼고 체감 참고용으로만 보여줍니다.</p>
     <table><thead><tr><th>지표 (점수 기준값)</th><th>값 → 점수 구간</th></tr></thead>
     <tbody>${rows}</tbody></table>
     <p>대용 지표를 쓰는 날은 카드에 대용 사유와 함께 그날 실제로 쓴 구간이 표시됩니다.
@@ -475,7 +535,10 @@ async function main(){
     gauge(data.composite)+
     `<div class="summary-main">
        <div class="regime-row"><div class="regime">${esc(data.regime)}</div>${deltaHtml(data)}${staleBadge(data)}</div>
+       <p class="legend">점수가 높을수록 공포·저평가, 낮을수록 탐욕·고평가입니다.</p>
        <p class="conclusion">${conclusion(data.indicators)}</p>
+       ${signalsHtml(data.indicators)}
+       ${guideLine(data.indicators)}
        <p class="regime-note">예측이 아닌 국면 확인용입니다.</p>
        <p class="updated">${data.market_as_of?`미국 장 마감 기준일 <b>${esc(data.market_as_of)}</b> · `:""}데이터 생성 시각 <b>${esc(data.updated_at)}</b> · 매일 아침 자동 갱신<br>${reflected}</p>
      </div>`;

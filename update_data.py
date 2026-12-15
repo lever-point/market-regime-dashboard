@@ -214,10 +214,25 @@ def load_score_history() -> list[dict]:
 
 
 def append_score_history(hist: list[dict], date: str,
-                         composite: float | None, regime: str) -> list[dict]:
+                         composite: float | None, regime: str,
+                         scores: dict | None = None,
+                         counted_available: int | None = None,
+                         counted_total: int | None = None) -> list[dict]:
+    """Append today's composite plus the per-indicator scores behind it.
+
+    scores holds counted indicators only (None when missing), so a past
+    composite can be reconstructed even after the indicator set changes.
+    Older entries without scores are kept as-is.
+    """
     if composite is None:
         return hist
     entry = {"date": date, "composite": round(composite, 1), "regime": regime}
+    if scores is not None:
+        entry["scores"] = scores
+    if counted_available is not None:
+        entry["counted_available"] = counted_available
+    if counted_total is not None:
+        entry["counted_total"] = counted_total
     hist = [h for h in hist if h["date"] != date] + [entry]
     hist.sort(key=lambda h: h["date"])
     return hist[-400:]
@@ -282,7 +297,8 @@ def carry_forward_missing(indicators: list) -> None:
 # 판정 기준(index/base_*/threshold)은 기록 시점에 함께 저장하며 이후
 # 수정하지 않는다. 결과는 적중/불일치 모두 누적 공개한다.
 JOURNAL = [
-    {"no": 1, "recorded": "2026-12-13", "up": 45, "flat": 35,
+    {"no": 1, "recorded": "2026-12-13", "recorded_score": 52.7,
+     "up": 45, "flat": 35,
      "down": 20, "verify": "2026-12-20", "result": None,
      "result_close": None,
      "index": "S&P 500", "base_date": "2026-12-11",
@@ -441,8 +457,10 @@ def render_fallback(payload: dict) -> dict[str, str]:
             outcome = f'결과 {_esc(e["result"])}{close}'
         else:
             outcome = f'{_md(e["verify"])} 검증 예정'
+        score = (f' · 당시 점수 {e["recorded_score"]}'
+                 if e.get("recorded_score") is not None else "")
         return (f'<tr><td class="rno">#{e["no"]}<br>'
-                f'<span class="rmeta">{_md(e["recorded"])} 기록</span></td>'
+                f'<span class="rmeta">{_md(e["recorded"])} 기록{score}</span></td>'
                 f'<td>상승 {e["up"]} · 횡보 {e["flat"]} · 하락 {e["down"]}</td>'
                 f'<td class="rcriteria">{_esc(journal_criteria_text(e))}</td>'
                 f'<td>{outcome}</td></tr>')
@@ -452,7 +470,8 @@ def render_fallback(payload: dict) -> dict[str, str]:
         + "".join(record_row(e) for e in reversed(JOURNAL))
         + '</tbody></table>'
         '<p class="record-note">판정 기준은 기록할 때 함께 저장하고 이후 바꾸지 '
-        '않습니다. 결과는 적중·불일치 모두 누적 공개합니다.</p>')
+        '않습니다. 결과는 적중·불일치 모두 누적 공개합니다. '
+        '당시 점수는 게시물 기준이며, 그날 최종 종합 점수와 다를 수 있습니다.</p>')
     scoring = (
         f'<p>각 지표는 <b>장기 매수 매력도 0~100점</b>으로 변환합니다. '
         f'공포·침체·하락 압력이 클수록 점수가 높고, '
@@ -534,7 +553,11 @@ def main() -> int:
         "regime": ind.regime_label(composite),
         "history": append_score_history(
             load_score_history(), now.strftime("%Y-%m-%d"),
-            composite, ind.regime_label(composite)),
+            composite, ind.regime_label(composite),
+            scores={i.key: (round(i.score) if i.score is not None else None)
+                    for i in counted},
+            counted_available=len(counted_have),
+            counted_total=len(counted)),
         "indicators": [
             {
                 "key": i.key,

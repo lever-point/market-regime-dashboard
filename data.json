@@ -1,6 +1,6 @@
 {
- "updated_at": "2026-12-26 08:30 KST",
- "generated_at": "2026-12-26T08:30:16+09:00",
+ "updated_at": "2026-12-27 08:27 KST",
+ "generated_at": "2026-12-27T08:27:14+09:00",
  "market_as_of": "2026-12-24",
  "counted_total": 15,
  "counted_available": 14,
@@ -283,6 +283,30 @@
   },
   {
    "date": "2026-12-26",
+   "composite": 40.6,
+   "regime": "🟠 신중 구간",
+   "scores": {
+    "spx_ma": 53,
+    "rsi": 42,
+    "vix": 31,
+    "fg": 46,
+    "vix_term": 35,
+    "move": 41,
+    "dxy": 20,
+    "wti": 60,
+    "hy": 50,
+    "curve": 50,
+    "real": 33,
+    "nfci": null,
+    "buffett": 15,
+    "sahm": 65,
+    "breadth": 29
+   },
+   "counted_available": 14,
+   "counted_total": 15
+  },
+  {
+   "date": "2026-12-27",
    "composite": 40.6,
    "regime": "🟠 신중 구간",
    "scores": {
@@ -1805,7 +1829,7 @@
    "note": "전일 대비 -3원 (-0.26%) · 200일선 대비 -6.3%",
    "counted": false,
    "source": "Yahoo Finance (KRW=X)",
-   "as_of": "2026-12-25",
+   "as_of": "2026-12-26",
    "why": "원화 약세면 달러 자산이 비싸게 느껴집니다. 달러인덱스와 겹쳐 종합 점수에는 반영하지 않고 체감 참고용으로만 보여줍니다.",
    "unit": "%",
    "basis": "200일 이동평균 대비 이격도(%)",
@@ -1890,7 +1914,7 @@
     -7.3733,
     -6.3195
    ],
-   "history_period": "2026-01-08 ~ 2026-12-25"
+   "history_period": "2026-01-08 ~ 2026-12-26"
   }
  ]
 }
